@@ -1,6 +1,7 @@
 import { ETSY_SHOP_URL } from "@/lib/etsy";
 import { SITE_NAME, SITE_ORIGIN } from "@/lib/site-routes";
 
+export const BUSINESS_NAME = "Faithful Hearts Books";
 export const SITE_LOGO_PATH = "/Faith_Rivers.png";
 
 export const siteSameAs = [
@@ -17,14 +18,16 @@ export function siteJsonLd() {
     "@graph": [
       {
         "@type": "Organization",
-        name: SITE_NAME,
+        name: BUSINESS_NAME,
+        alternateName: SITE_NAME,
         url: SITE_ORIGIN,
         logo: `${SITE_ORIGIN}${SITE_LOGO_PATH}`,
         sameAs: [...siteSameAs],
       },
       {
         "@type": "WebSite",
-        name: SITE_NAME,
+        name: BUSINESS_NAME,
+        alternateName: SITE_NAME,
         url: SITE_ORIGIN,
       },
     ],
