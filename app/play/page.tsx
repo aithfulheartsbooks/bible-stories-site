@@ -3,8 +3,11 @@ import DailyPuzzle from "@/components/play/DailyPuzzle";
 import RainbowArc from "@/components/RainbowArc";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { defaultOpenGraph, pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.play,
   title: "Daily Bible Story Puzzle for Kids | Bible Stories for Little Hearts",
   description:
     "Play free daily Bible story puzzles for kids ages 3-8. Solve today's three story puzzles, collect color stickers, and build a saved sticker album on this device.",
@@ -13,12 +16,9 @@ export const metadata: Metadata = {
     description:
       "Solve today's three Bible story puzzles and collect color stickers from Bible Stories for Little Hearts.",
     type: "website",
-    url: "/play",
+    images: defaultOpenGraph.images,
   },
-  alternates: {
-    canonical: "/play",
-  },
-};
+});
 
 export default function PlayPage() {
   return (

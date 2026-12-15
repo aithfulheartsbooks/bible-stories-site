@@ -7,6 +7,7 @@ import BookPeek from "@/components/BookPeek";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 
 type Theme = {
   pageClass: string;
@@ -530,17 +531,14 @@ export function generateMetadata({
     book.blurb ||
     "A gentle Bible story made with love for little hearts ages 3 to 8.";
 
-  return {
+  return pageMetadata({
+    path: `/book/${book.slug}`,
     title: `${book.title} | Bible Stories for Little Hearts`,
     description,
-    alternates: {
-      canonical: `/book/${book.slug}`,
-    },
     openGraph: {
       title: book.title,
       description,
       type: "website",
-      url: `/book/${book.slug}`,
       images: book.coverImage
         ? [
             {
@@ -556,7 +554,7 @@ export function generateMetadata({
       description,
       images: book.coverImage ? [book.coverImage] : undefined,
     },
-  };
+  });
 }
 
 function StorybookArt({ art }: { art: Theme["art"] }) {

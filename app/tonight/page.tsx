@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 import TonightClient from "./TonightClient";
 
 export const revalidate = 0;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.tonight,
   title: "Tonight's Story | Bible Stories for Little Hearts",
   description:
     "A new Bible picture book every night for ages 3–8. Read a few story pages, then buy the paperback on Amazon.",
-  alternates: { canonical: "/tonight" },
-};
+});
 
 export default function TonightPage() {
   return (

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 import { findSong, songs, type Song } from "@/lib/songs";
 import SongsClient from "./SongsClient";
 
@@ -9,14 +11,13 @@ const title = "Kids Church Songs with Actions & Lyrics | Faith Rivers";
 const description =
   "Sing-along Sunday school songs for ages 3-8, with videos and lyrics. Action songs, gentle bedtime songs and Bible story songs to share at home or church.";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.songs,
   title: { absolute: title },
   description,
-  alternates: { canonical: "/songs" },
   openGraph: {
     title,
     description,
-    url: "/songs",
     type: "website",
     siteName: "Bible Stories for Little Hearts",
     images: [
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
     description,
     images: ["/art/songs-kids-singing.webp"],
   },
-};
+});
 
 function SongWords({ song }: { song: Song }) {
   return (

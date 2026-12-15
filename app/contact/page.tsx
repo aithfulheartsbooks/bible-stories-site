@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import ContactFormClient from "./ContactFormClient";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.contact,
   title: "Contact Faith Rivers | Bible Stories for Little Hearts",
   description:
     "Contact Faith Rivers about Bible Stories for Little Hearts, church or bulk order questions, collaborations, and website feedback.",
-  alternates: {
-    canonical: "/contact",
-  },
   openGraph: {
     title: "Contact Faith Rivers | Bible Stories for Little Hearts",
     description:
       "Reach out about Christian children's books, Bible story resources, church orders, collaborations, and website feedback.",
-    url: "/contact",
     type: "website",
     images: [
       {
@@ -21,7 +20,7 @@ export const metadata: Metadata = {
       },
     ],
   },
-};
+});
 
 export default function ContactPage() {
   return <ContactFormClient />;

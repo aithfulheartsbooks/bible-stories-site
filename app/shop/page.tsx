@@ -2,15 +2,15 @@ import Image from "next/image";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
 import { tees } from "@/lib/shop-tees";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.shop,
   title: "Little Hearts Tees | Faithful Hearts Books",
   description: "Gentle Bible verse tees for little ones.",
-  alternates: {
-    canonical: "/shop",
-  },
-};
+});
 
 export default function ShopPage() {
   return (
