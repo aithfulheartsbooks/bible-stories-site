@@ -240,7 +240,15 @@ test("sitemap lists every indexable url and does not invent lastmod", () => {
 test("site JSON-LD is Organization and WebSite using facts already in the repo", () => {
   const parsed = JSON.parse(JSON.stringify(siteJsonLd())) as {
     "@context": string;
-    "@graph": Array<{ "@type": string; name?: string; url?: string; logo?: string; sameAs?: string[] }>;
+    "@graph": Array<{
+      "@type": string;
+      name?: string;
+      alternateName?: string;
+      legalName?: string;
+      url?: string;
+      logo?: string;
+      sameAs?: string[];
+    }>;
   };
   assert.equal(parsed["@context"], "https://schema.org");
   assert.deepEqual(
@@ -249,9 +257,12 @@ test("site JSON-LD is Organization and WebSite using facts already in the repo",
   );
   const org = parsed["@graph"][0];
   const website = parsed["@graph"][1];
-  assert.equal(org.name, "Bible Stories for Little Hearts");
+  for (const node of [org, website]) {
+    assert.equal(node.name, "Faithful Hearts Books");
+    assert.equal(node.alternateName, "Bible Stories for Little Hearts");
+    assert.equal(node.legalName, undefined);
+  }
   assert.equal(org.url, SITE_ORIGIN);
-  assert.equal(website.name, org.name);
   assert.equal(website.url, SITE_ORIGIN);
   assert.equal(org.logo, `${SITE_ORIGIN}/Faith_Rivers.png`);
   assert.equal(fs.existsSync(path.join(root, "public/Faith_Rivers.png")), true);
@@ -262,6 +273,7 @@ test("site JSON-LD is Organization and WebSite using facts already in the repo",
     assert.ok(footer.includes(url) || etsy.includes(url), url);
   }
   const serialized = JSON.stringify(parsed);
+  assert.equal(serialized.includes("legalName"), false);
   assert.equal(serialized.includes("SearchAction"), false);
   assert.equal(serialized.includes("telephone"), false);
   assert.equal(serialized.includes("address"), false);
