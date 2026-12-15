@@ -386,6 +386,15 @@ main[class*="bg-gradient-to-b"][class*="via-cream"] [class*="bg-white"]:not(nav)
   }
 }
 
+/* The static homepage renders the desktop first page (18 books) so every
+   card link is in the HTML. Below 600px the live grid shows 9; hide the
+   extras before JavaScript so that first paint matches and does not jump. */
+@media (max-width: 599px) {
+  .home-book-grid > :nth-child(n + 10) {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .story-character,
   .play-demo-hand,
