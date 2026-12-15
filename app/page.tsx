@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { books } from "./books";
 import BookCollection from "@/components/BookCollection";
 import NewsletterSignup from "@/components/NewsletterSignup";
@@ -121,9 +120,7 @@ export default function Home() {
         </div>
       </header>
 
-      <Suspense fallback={null}>
-        <BookCollection books={books} />
-      </Suspense>
+      <BookCollection books={books} />
 
       <NewsletterSignup />
 
