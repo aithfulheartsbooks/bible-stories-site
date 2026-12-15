@@ -1,17 +1,17 @@
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.contactThankYou,
   title: "Thank You | Bible Stories for Little Hearts",
   description: "Thank you for contacting Bible Stories for Little Hearts.",
   robots: {
     index: false,
     follow: false,
   },
-  alternates: {
-    canonical: "/contact/thank-you",
-  },
-};
+});
 
 export default function ContactThankYouPage() {
   return (

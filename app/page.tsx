@@ -4,6 +4,10 @@ import NewsletterSignup from "@/components/NewsletterSignup";
 import RainbowArc from "@/components/RainbowArc";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
+
+export const metadata = pageMetadata({ path: sitePaths.home });
 
 const availableBooks = books.filter((book) => book.status === "available");
 

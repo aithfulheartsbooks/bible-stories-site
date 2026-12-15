@@ -1,7 +1,10 @@
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.newsletterThankYou,
   title: "Newsletter Confirmed | Bible Stories for Little Hearts",
   description:
     "Your Bible Stories for Little Hearts newsletter subscription has been confirmed.",
@@ -9,10 +12,7 @@ export const metadata = {
     index: false,
     follow: false,
   },
-  alternates: {
-    canonical: "/newsletter/thank-you",
-  },
-};
+});
 
 export default function NewsletterThankYouPage() {
   return (

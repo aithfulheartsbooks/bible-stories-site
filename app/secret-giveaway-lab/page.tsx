@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 import GiveawayLabClient from "./GiveawayLabClient";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.secretGiveawayLab,
   title: "Private Giveaway Test",
   description: "Hidden giveaway testing page.",
   robots: {
     index: false,
     follow: false,
   },
-  alternates: {
-    canonical: "/secret-giveaway-lab",
-  },
-};
+});
 
 export default function SecretGiveawayLabPage() {
   return (

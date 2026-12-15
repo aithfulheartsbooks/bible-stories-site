@@ -1,15 +1,14 @@
 import Image from "next/image";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.about,
   title: "Meet Faith Rivers | Bible Stories for Little Hearts",
-  description:
-    "Meet Faith Rivers, author of Bible Stories for Little Hearts.",
-  alternates: {
-    canonical: "/about",
-  },
-};
+  description: "Meet Faith Rivers, author of Bible Stories for Little Hearts.",
+});
 
 export default function AboutPage() {
   return (

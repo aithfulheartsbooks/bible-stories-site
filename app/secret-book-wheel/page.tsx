@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 import BookPrizeWheelClient from "./BookPrizeWheelClient";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.secretBookWheel,
   title: "Private Book Prize Wheel",
   description: "Hidden book prize wheel test page.",
   robots: {
@@ -25,10 +28,7 @@ export const metadata: Metadata = {
       },
     ],
   },
-  alternates: {
-    canonical: "/secret-book-wheel",
-  },
-};
+});
 
 export default function SecretBookWheelPage() {
   return (

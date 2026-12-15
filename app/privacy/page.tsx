@@ -1,14 +1,14 @@
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.privacy,
   title: "Privacy Policy | Faithful Hearts Books",
   description:
     "Privacy policy for Faithful Hearts Books, publisher of Bible Stories for Little Hearts by Faith Rivers.",
-  alternates: {
-    canonical: "/privacy",
-  },
-};
+});
 
 export default function PrivacyPage() {
   return (

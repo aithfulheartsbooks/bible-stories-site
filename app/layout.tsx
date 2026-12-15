@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Quicksand } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import AnalyticsScripts from "@/components/AnalyticsScripts";
+import { defaultOpenGraph, defaultTwitter } from "@/lib/page-metadata";
+import { siteJsonLd } from "@/lib/site-jsonld";
+import { SITE_ORIGIN } from "@/lib/site-routes";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -17,7 +20,7 @@ const quicksand = Quicksand({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.faithfulheartsbooks.com"),
+  metadataBase: new URL(SITE_ORIGIN),
   title: "Bible Stories for Little Hearts",
   description:
     "Warm, gentle retellings of the greatest Bible stories — beautifully illustrated picture books for children ages 3 to 8.",
@@ -44,34 +47,10 @@ export const metadata: Metadata = {
     "Sunday school books",
     "faith-based children's books",
   ],
-  openGraph: {
-    title: "Bible Stories for Little Hearts",
-    description:
-      "Beautifully illustrated Bible picture books for children ages 3 to 8.",
-    type: "website",
-    url: "/",
-    siteName: "Bible Stories for Little Hearts",
-    images: [
-      {
-        url: "/Faith_Rivers.png",
-        width: 1024,
-        height: 1024,
-        alt: "Faith Rivers and Bible Stories for Little Hearts",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Bible Stories for Little Hearts",
-    description:
-      "Beautifully illustrated Bible picture books for children ages 3 to 8.",
-    images: ["/Faith_Rivers.png"],
-  },
+  openGraph: defaultOpenGraph,
+  twitter: defaultTwitter,
   other: {
     "p:domain_verify": "00b7e44b7c949bfae0fdb2abb0184a82",
-  },
-  alternates: {
-    canonical: "/",
   },
 };
 
@@ -87,6 +66,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${fraunces.variable} ${quicksand.variable}`}>
       <body className="font-body">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd()) }}
+        />
         {children}
         <AnalyticsScripts />
         <Analytics />

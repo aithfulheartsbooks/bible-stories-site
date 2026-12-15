@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 import ChurchesClient from "./ChurchesClient";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: sitePaths.churches,
   title: "This Week's Sunday School Kit | Bible Stories for Little Hearts",
   description:
     "A new picture-book kit every week for Sunday school and homeschool. Order the paperbacks on Amazon.",
-  alternates: { canonical: "/churches" },
-};
+});
 
 export default function ChurchesPage() {
   return (

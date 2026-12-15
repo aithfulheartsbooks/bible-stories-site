@@ -2,19 +2,18 @@ import SiteNav from "@/components/SiteNav";
 import SiteFooter from "@/components/SiteFooter";
 import ResourceCollection from "@/components/ResourceCollection";
 import { resources } from "@/app/resources";
+import { pageMetadata } from "@/lib/page-metadata";
+import { sitePaths } from "@/lib/site-routes";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: sitePaths.freeResources,
   title: "Free Bible Coloring Pages & Kids Printables | Bible Stories for Little Hearts",
   description:
     "Download free Bible coloring pages, Sunday school printables, verse cards, activity sheets, and homeschool Bible resources for kids.",
-  alternates: {
-    canonical: "/free-resources",
-  },
   openGraph: {
     title: "Free Bible Coloring Pages & Kids Printables",
     description:
       "Free Bible story coloring pages, Sunday school printables, activity sheets, and homeschool Bible resources for children.",
-    url: "/free-resources",
     type: "website",
     images: [
       {
@@ -23,7 +22,7 @@ export const metadata = {
       },
     ],
   },
-};
+});
 
 export default function FreeResourcesPage() {
   return (
