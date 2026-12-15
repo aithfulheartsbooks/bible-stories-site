@@ -1,6 +1,7 @@
 import { books, type Book } from "@/app/books";
 import { notFound } from "next/navigation";
 import Image from "next/image";
+import BookPageNav from "@/components/BookPageNav";
 import SoundButton from "@/components/SoundButton";
 import BookPeek from "@/components/BookPeek";
 import SiteFooter from "@/components/SiteFooter";
@@ -1177,6 +1178,7 @@ export default function BookPage({ params }: { params: { slug: string } }) {
         </div>
 
         <BookSongSection book={book} />
+        <BookPageNav book={book} />
       </section>
         <SiteFooter />
       </main>
