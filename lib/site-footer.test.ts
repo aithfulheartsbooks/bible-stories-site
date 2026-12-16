@@ -62,3 +62,64 @@ test("every route uses the shared footer with no props, including /songs", () =>
   assert.match(songs, /song\.bookLink/);
   assert.match(cards, /song\.bookLink\.href/);
 });
+
+test("the footer year is the Pacific calendar year, read when the page renders", () => {
+  const source = fs.readFileSync(footerPath, "utf8");
+  assert.match(source, /from "next\/cache"/);
+  assert.match(source, /unstable_noStore as noStore/);
+  assert.match(source, /noStore\(\)/);
+  assert.match(source, /from "@\/lib\/pacific-year"/);
+  assert.match(source, /pacificYear\(\)/);
+  assert.doesNotMatch(source, /getFullYear/);
+  assert.match(source, /Bible Stories for Little Hearts\. All/);
+  assert.match(source, /rights reserved\./);
+
+  const yearSource = fs.readFileSync(path.join(root, "lib/pacific-year.ts"), "utf8");
+  assert.match(yearSource, /America\/Los_Angeles/);
+
+  const privacy = fs.readFileSync(path.join(root, "app/privacy/page.tsx"), "utf8");
+  assert.match(privacy, /Last updated: October 2026/);
+});
+
+test("client components do not import SiteFooter", () => {
+  const files = [...sourceFiles(path.join(root, "app")), ...sourceFiles(path.join(root, "components"))];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    if (!/^["']use client["']/.test(source)) continue;
+    const relative = path.relative(root, file);
+    assert.equal(source.includes("SiteFooter"), false, `${relative} pulls the footer into the client bundle`);
+  }
+
+  const contact = fs.readFileSync(path.join(root, "app/contact/page.tsx"), "utf8");
+  assert.match(contact, /<SiteFooter \/>/);
+});
+
+test("tonight, songs, and the other public pages share one footer year", () => {
+  const pages = [
+    "app/page.tsx",
+    "app/tonight/page.tsx",
+    "app/songs/page.tsx",
+    "app/contact/page.tsx",
+    "app/privacy/page.tsx",
+    "app/about/page.tsx",
+    "app/shop/page.tsx",
+    "app/book/[slug]/page.tsx",
+  ];
+
+  for (const relative of pages) {
+    const source = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.match(source, /<SiteFooter \/>/, relative);
+    assert.doesNotMatch(source, /getFullYear/, relative);
+    assert.doesNotMatch(source, /pacificYear\(/, relative);
+    assert.doesNotMatch(source, /new Date\(/, relative);
+  }
+
+  for (const dir of ["app/tonight", "app/songs", "app/contact"]) {
+    for (const file of sourceFiles(path.join(root, dir))) {
+      const source = fs.readFileSync(file, "utf8");
+      const relative = path.relative(root, file);
+      assert.equal(source.includes("getFullYear"), false, relative);
+      assert.equal(source.includes("pacificYear"), false, relative);
+    }
+  }
+});

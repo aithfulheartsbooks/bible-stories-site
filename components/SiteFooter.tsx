@@ -1,6 +1,11 @@
+import { unstable_noStore as noStore } from "next/cache";
 import { ETSY_SHOP_URL } from "@/lib/etsy";
+import { pacificYear } from "@/lib/pacific-year";
 
 export default function SiteFooter() {
+  // Per-request clock. Without this, static pages bake the year at build time.
+  noStore();
+
   return (
     <footer className="relative z-10 px-6 pb-32 pt-12 text-center text-chestnut-soft sm:pb-16">
       <div className="mx-auto mb-6 h-0.5 w-16 rounded bg-gold/50" />
@@ -69,7 +74,7 @@ export default function SiteFooter() {
         </a>
       </div>
       <p className="mt-6 text-sm opacity-70">
-        &copy; {new Date().getFullYear()} Bible Stories for Little Hearts. All
+        &copy; {pacificYear()} Bible Stories for Little Hearts. All
         rights reserved.
       </p>
     </footer>

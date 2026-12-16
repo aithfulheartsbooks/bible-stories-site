@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 import ContactFormClient from "./ContactFormClient";
 import { pageMetadata } from "@/lib/page-metadata";
 import { sitePaths } from "@/lib/site-routes";
@@ -23,5 +24,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function ContactPage() {
-  return <ContactFormClient />;
+  return (
+    <ContactFormClient>
+      <SiteFooter />
+    </ContactFormClient>
+  );
 }

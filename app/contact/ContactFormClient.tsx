@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 
-export default function ContactFormClient() {
+export default function ContactFormClient({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -98,7 +97,7 @@ export default function ContactFormClient() {
           </div>
         </div>
       </section>
-      <SiteFooter />
+      {children}
     </main>
   );
 }
