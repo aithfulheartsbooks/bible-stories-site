@@ -7,6 +7,7 @@ import BookPeek from "@/components/BookPeek";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import type { Metadata } from "next";
+import { bookSeoDescription, bookSeoTitle } from "@/lib/book-seo";
 import { pageMetadata } from "@/lib/page-metadata";
 
 type Theme = {
@@ -527,16 +528,15 @@ export function generateMetadata({
     };
   }
 
-  const description =
-    book.blurb ||
-    "A gentle Bible story made with love for little hearts ages 3 to 8.";
+  const title = bookSeoTitle(book.title);
+  const description = bookSeoDescription(book);
 
   return pageMetadata({
     path: `/book/${book.slug}`,
-    title: `${book.title} | Bible Stories for Little Hearts`,
+    title: { absolute: title },
     description,
     openGraph: {
-      title: book.title,
+      title,
       description,
       type: "website",
       images: book.coverImage
@@ -550,7 +550,7 @@ export function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `${book.title} | Bible Stories for Little Hearts`,
+      title,
       description,
       images: book.coverImage ? [book.coverImage] : undefined,
     },
