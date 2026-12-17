@@ -16,7 +16,7 @@ type Theme = {
   badgeClass: string;
   glowClass: string;
   quote: string;
-  art: "rainbow" | "hills" | "sea" | "default";
+  art: "hills" | "sea" | "default";
   icons: { emoji: string; label: string }[];
 };
 
@@ -25,11 +25,11 @@ const themes: Record<string, Theme> = {
     pageClass: "bg-gradient-to-b from-sky via-cream to-sage",
     quoteClass: "bg-gradient-to-r from-sky/70 via-cream to-gold/30",
     badgeClass: "bg-sage/70 text-chestnut-soft",
-    glowClass: "bg-blue-300/30",
+    glowClass: "bg-sky/45",
     quote: "When the storms come, God's promises always shine like a rainbow.",
-    art: "rainbow",
+    art: "hills",
     icons: [
-      { emoji: "🌈", label: "Promise" },
+      { emoji: "⭐", label: "Promise" },
       { emoji: "🕊️", label: "Peace" },
       { emoji: "❤️", label: "Trust" },
     ],
@@ -209,7 +209,7 @@ const themes: Record<string, Theme> = {
     badgeClass: "bg-sage/70 text-chestnut-soft",
     glowClass: "bg-gold/35",
     quote: "In the beginning, God made everything good.",
-    art: "rainbow",
+    art: "hills",
     icons: [
       { emoji: "\u2600\ufe0f", label: "Light" },
       { emoji: "\u{1f33f}", label: "Life" },
@@ -287,7 +287,7 @@ const themes: Record<string, Theme> = {
     badgeClass: "bg-sage/70 text-chestnut-soft",
     glowClass: "bg-sage/45",
     quote: "God made a beautiful garden and loved His children from the beginning.",
-    art: "rainbow",
+    art: "hills",
     icons: [
       { emoji: "\u{1f33f}", label: "Garden" },
       { emoji: "\u2600\ufe0f", label: "Beginning" },
@@ -472,7 +472,7 @@ const themes: Record<string, Theme> = {
     art: "default",
     icons: [
       { emoji: "☀️", label: "Bright" },
-      { emoji: "🌈", label: "Promise" },
+      { emoji: "⭐", label: "Promise" },
       { emoji: "💙", label: "Hope" },
     ],
   },
@@ -558,17 +558,6 @@ export function generateMetadata({
 }
 
 function StorybookArt({ art }: { art: Theme["art"] }) {
-  if (art === "rainbow") {
-    return (
-      <>
-        <div className="pointer-events-none absolute left-1/2 top-20 h-36 w-[520px] -translate-x-1/2 rounded-t-full border-[18px] border-b-0 border-pink-soft/80 opacity-80" />
-        <div className="pointer-events-none absolute left-1/2 top-[92px] h-32 w-[460px] -translate-x-1/2 rounded-t-full border-[16px] border-b-0 border-gold/70 opacity-80" />
-        <div className="pointer-events-none absolute left-1/2 top-[104px] h-28 w-[400px] -translate-x-1/2 rounded-t-full border-[14px] border-b-0 border-sage/80 opacity-80" />
-        <div className="pointer-events-none absolute left-1/2 top-[115px] h-24 w-[340px] -translate-x-1/2 rounded-t-full border-[12px] border-b-0 border-sky/90 opacity-80" />
-      </>
-    );
-  }
-
   if (art === "hills") {
     return (
       <>
