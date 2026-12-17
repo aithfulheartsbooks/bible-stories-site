@@ -9,8 +9,7 @@ const pageSource = fs.readFileSync(path.join(root, "app/book/[slug]/page.tsx"), 
 
 const NOAH = "noah-and-gods-big-promise";
 const SHARED_ART = new Set(["hills", "sea", "default"]);
-/** Books whose story artwork is still the shared rainbow arcs. Noah is not one of them. */
-const RAINBOW_ART_SLUGS = new Set(["the-creation-story", "adam-and-eve-in-the-garden"]);
+const PALETTE_GLOW = /^bg-(?:sky|gold|sage|peach|pink-soft)\/\d+$/;
 
 function themeBlock(slug: string): string | null {
   const quoted = pageSource.indexOf(`"${slug}": {`);
@@ -50,19 +49,65 @@ test("noah uses the shared hills artwork and palette, with no rainbow decoration
   assert.deepEqual(keys(noah), keys(david));
 });
 
-test("noah is not in the rainbow-art set, and every book theme uses a known art", () => {
+test("no book page uses rainbow art, a rainbow icon, or an off-palette glow", () => {
   assert.equal(books.length, 36);
-  const rainbow: string[] = [];
+  assert.equal(pageSource.includes('art: "rainbow"'), false);
+  assert.equal(pageSource.includes('"rainbow"'), false);
+  assert.equal(pageSource.includes("🌈"), false);
+
+  const artStart = pageSource.indexOf("function StorybookArt");
+  const artEnd = pageSource.indexOf("function MovingStoryCharacters");
+  assert.ok(artStart >= 0 && artEnd > artStart);
+  assert.equal(pageSource.slice(artStart, artEnd).includes("rainbow"), false);
+
+  const glows = [...pageSource.matchAll(/glowClass: "([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(glows.length >= books.length);
+  for (const glow of glows) assert.match(glow, PALETTE_GLOW, glow);
+
+  for (const slug of ["the-creation-story", "adam-and-eve-in-the-garden", NOAH]) {
+    const block = themeBlock(slug);
+    assert.ok(block);
+    assert.equal(artOf(block), "hills");
+    assert.equal(block.includes("🌈"), false);
+  }
+
+  const storyArt: Record<string, string> = {
+    "david-and-the-giant": "hills",
+    "moses-and-the-red-sea": "sea",
+    "jonah-and-the-big-fish": "sea",
+    "jesus-calms-the-storm": "sea",
+    "the-birth-of-moses": "sea",
+    "the-christmas-story": "default",
+    "esther-the-brave-queen": "default",
+    "the-creation-story": "hills",
+    "adam-and-eve-in-the-garden": "hills",
+    [NOAH]: "hills",
+  };
+  const pageClasses = new Set<string>();
 
   for (const book of books) {
     const block = themeBlock(book.slug);
     const art = block ? artOf(block) : "default";
-    if (art === "rainbow") rainbow.push(book.slug);
-    else assert.equal(SHARED_ART.has(art), true, `${book.slug} art ${art}`);
+    assert.equal(SHARED_ART.has(art), true, `${book.slug} art ${art}`);
+    if (storyArt[book.slug]) assert.equal(art, storyArt[book.slug], book.slug);
+    if (block) {
+      assert.equal(block.includes("🌈"), false, book.slug);
+      const glow = block.match(/glowClass: "([^"]+)"/);
+      assert.ok(glow);
+      assert.match(glow[1], PALETTE_GLOW, book.slug);
+      const pageClass = block.match(/pageClass: "([^"]+)"/);
+      assert.ok(pageClass);
+      pageClasses.add(pageClass[1]);
+    }
   }
 
-  assert.deepEqual(rainbow.sort(), [...RAINBOW_ART_SLUGS].sort());
-  assert.equal(rainbow.includes(NOAH), false);
+  assert.ok(pageClasses.size > 1);
+  const christmas = themeBlock("the-christmas-story");
+  assert.ok(christmas);
+  assert.match(christmas, /from-twilight/);
+  const jonah = themeBlock("jonah-and-the-big-fish");
+  assert.ok(jonah);
+  assert.match(jonah, /from-sky/);
 });
 
 test("the book page layout does not special-case noah", () => {
