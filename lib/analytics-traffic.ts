@@ -112,7 +112,6 @@ export function trackRoutePageView(win: AnalyticsWindow): void {
 export type SongPlayParams = {
   song_title: string;
   song_slug: string;
-  page_path: string;
 };
 
 /** Queues song_play. No flush: playback stays on the page, and gtag sends the hit. */
@@ -121,7 +120,6 @@ export function trackSongPlay(win: AnalyticsWindow, params: SongPlayParams): voi
   win.gtag("event", SONG_PLAY_EVENT, {
     song_title: params.song_title,
     song_slug: params.song_slug,
-    page_path: params.page_path,
   });
 }
 

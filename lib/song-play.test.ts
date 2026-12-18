@@ -47,7 +47,7 @@ test("one play sends song_play once, pause/resume adds none, and play after end 
     const next = applyYouTubePlayState(session, state, song.slug);
     session = next.session;
     if (!next.started) return;
-    trackSongPlay(win, { song_title: song.title, song_slug: song.slug, page_path: "/songs" });
+    trackSongPlay(win, { song_title: song.title, song_slug: song.slug });
     seen.push(song.slug);
   }
 
@@ -69,10 +69,10 @@ test("one play sends song_play once, pause/resume adds none, and play after end 
 
   const plays = eventsOf(win);
   assert.equal(plays.length, 2);
+  assert.deepEqual(Object.keys(plays[0][2] as object).sort(), ["song_slug", "song_title"]);
   assert.deepEqual(plays[0][2], {
     song_title: LIGHT.title,
     song_slug: LIGHT.slug,
-    page_path: "/songs",
   });
   assert.deepEqual(plays[1][2], plays[0][2]);
 });
@@ -105,7 +105,7 @@ test("a different song starts a new play, and an unbooted page does not send", (
     document: { title: "", referrer: "", cookie: "", head: { appendChild() {} }, createElement: () => ({}), addEventListener() {}, querySelector: () => null },
   } as unknown as AnalyticsWindow;
   assert.equal(bootAnalytics(local, { sendPageView: true }), false);
-  trackSongPlay(local, { song_title: LIGHT.title, song_slug: LIGHT.slug, page_path: "/songs" });
+  trackSongPlay(local, { song_title: LIGHT.title, song_slug: LIGHT.slug });
   assert.equal(local.gtag, undefined);
   assert.equal(local.dataLayer, undefined);
 });

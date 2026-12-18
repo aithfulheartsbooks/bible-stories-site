@@ -213,7 +213,6 @@ export default function SongsClient({ initialSlug }: { initialSlug?: string }) {
             trackSongPlay(window, {
               song_title: song.title,
               song_slug: song.slug,
-              page_path: window.location.pathname,
             });
           },
           onError: () => {
