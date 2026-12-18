@@ -2,6 +2,8 @@
 
 import { memo, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { activeLyricLine } from "@/lib/lyric-sync";
+import { trackSongPlay } from "@/lib/analytics-traffic";
+import { idlePlaySession, applyYouTubePlayState, type PlaySession } from "@/lib/song-play";
 import {
   SONG_GROUPS,
   findSong,
@@ -57,6 +59,7 @@ export default function SongsClient({ initialSlug }: { initialSlug?: string }) {
   const loadedVideoId = useRef<string | null>(null);
   const pendingVideoId = useRef<string | null>(null);
   const playerConstructed = useRef(false);
+  const playSessionRef = useRef<PlaySession>(idlePlaySession());
   const [playing, setPlaying] = useState(false);
   const needle = query.trim().toLowerCase();
 
@@ -200,10 +203,18 @@ export default function SongsClient({ initialSlug }: { initialSlug?: string }) {
           onStateChange: (event) => {
             if (cancelled) return;
             playerRef.current = event.target;
-            if (typeof event.data === "number") {
-              setPlaying(event.data === 1 || event.data === 3);
-              if (event.data === 0 || event.data === -1 || event.data === 5) setActiveLine(null);
-            }
+            if (typeof event.data !== "number") return;
+            setPlaying(event.data === 1 || event.data === 3);
+            if (event.data === 0 || event.data === -1 || event.data === 5) setActiveLine(null);
+            const song = findSong(slugRef.current);
+            const next = applyYouTubePlayState(playSessionRef.current, event.data, song.slug);
+            playSessionRef.current = next.session;
+            if (!next.started) return;
+            trackSongPlay(window, {
+              song_title: song.title,
+              song_slug: song.slug,
+              page_path: window.location.pathname,
+            });
           },
           onError: () => {
             if (!cancelled) setPlaying(false);
