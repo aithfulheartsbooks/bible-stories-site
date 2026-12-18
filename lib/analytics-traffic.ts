@@ -5,6 +5,11 @@ export const ANALYTICS_HOST_OVERRIDE = "__FH_ANALYTICS_HOST";
 export const AMAZON_CLICK_EVENT = "amazon_click";
 export const AMAZON_LINK_SELECTOR =
   'a[href*="amazon.com"], a[href*="amzn.to"], a[href*="link.amazon"]';
+export const SONGS_BOOK_CLICK_EVENT = "songs_book_click";
+/** Must match the all-books anchor in lib/songs.ts. A test locks the two together. */
+export const SONGS_ALL_BOOKS_LABEL = "Read all the Bible stories";
+
+const BEACON_CLICK_EVENTS = [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT];
 
 const PRODUCTION_HOSTS = ["www.faithfulheartsbooks.com", "faithfulheartsbooks.com"];
 
@@ -53,9 +58,9 @@ export type AnalyticsWindow = Window & {
 };
 
 // Current gtag.js records transport_type as a custom parameter and sends collect
-// hits with fetch. Amazon clicks are handed to sendBeacon so the hit survives
-// the new tab taking focus.
-function sendAmazonClicksWithBeacon(win: AnalyticsWindow) {
+// hits with fetch. Click events that immediately navigate are handed to
+// sendBeacon so the hit survives the next page (a new tab, or a full load).
+function sendClickEventsWithBeacon(win: AnalyticsWindow) {
   const host = win as AnalyticsWindow & {
     fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     __fhBeaconFetch?: boolean;
@@ -68,11 +73,50 @@ function sendAmazonClicksWithBeacon(win: AnalyticsWindow) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const body = init?.body;
     const bodyText = typeof body === "string" ? body : "";
-    if (url.includes("/g/collect") && (url.includes(`en=${AMAZON_CLICK_EVENT}`) || bodyText.includes(`en=${AMAZON_CLICK_EVENT}`))) {
+    const beaconEvent = url.includes("/g/collect") && BEACON_CLICK_EVENTS.some((name) => url.includes(`en=${name}`) || bodyText.includes(`en=${name}`));
+    if (beaconEvent) {
       beacon(url, body instanceof ReadableStream ? undefined : body ?? undefined);
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     return original(input, init);
+  };
+}
+
+export type SongsBookClick = {
+  song_title: string;
+  book_slug: string;
+};
+
+type SongClickAnchor = {
+  href: string;
+  textContent?: string | null;
+  closest?: (selector: string) => {
+    querySelector?: (selector: string) => { textContent?: string | null } | null;
+  } | null;
+};
+
+/** Params for a /songs click that opens a book, or the all-stories link. Null for every other click. */
+export function songsBookClickFromAnchor(pathname: string, link: SongClickAnchor): SongsBookClick | null {
+  if (pathname !== "/songs") return null;
+  const label = (link.textContent ?? "").replace(/\s+/g, " ").trim();
+  const isAllBooks = label === SONGS_ALL_BOOKS_LABEL;
+  let bookSlug = "";
+  if (!isAllBooks) {
+    try {
+      const path = new URL(link.href, "https://www.faithfulheartsbooks.com").pathname;
+      const match = path.match(/^\/book\/([^/]+)\/?$/);
+      bookSlug = match ? decodeURIComponent(match[1]) : "";
+    } catch {
+      bookSlug = "";
+    }
+    if (!bookSlug) return null;
+  }
+  const article = link.closest?.("article");
+  const titled = article?.querySelector?.("h2, h3, .font-display");
+  const songTitle = (titled?.textContent ?? "").replace(/\s+/g, " ").trim();
+  return {
+    song_title: songTitle,
+    book_slug: isAllBooks ? "all" : bookSlug,
   };
 }
 
@@ -81,7 +125,7 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   if (!isProductionAnalyticsHost(hostname)) return false;
   if (win.__fhAnalyticsBooted) return true;
   win.__fhAnalyticsBooted = true;
-  sendAmazonClicksWithBeacon(win);
+  sendClickEventsWithBeacon(win);
 
   const internal = syncInternalTraffic(win.localStorage, win.location.search, win.navigator.webdriver === true);
   const dataLayer = (win.dataLayer = win.dataLayer || []);
@@ -101,27 +145,44 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
   win.document.head.appendChild(script);
 
+  // Capture phase runs before a Next.js <Link> click handler updates the URL.
+  // The listener does not call preventDefault, so a plain <a href> still
+  // navigates and client-side routing still starts. gtag runs in this turn;
+  // beacon transport keeps the hit if the page then unloads.
   win.document.addEventListener("click", (event) => {
     const target = event.target as { closest?: (selector: string) => HTMLAnchorElement | null } | null;
-    const link = target?.closest?.(AMAZON_LINK_SELECTOR);
-    if (!link || typeof win.gtag !== "function") return;
-    const params = new URLSearchParams(win.location.search.replace(/^\?/, ""));
-    const bookTitle =
-      link.closest("article")?.querySelector("h2, h3")?.textContent?.trim() ||
-      win.document.querySelector("h1")?.textContent?.trim() ||
-      win.document.title;
-    win.gtag("event", AMAZON_CLICK_EVENT, {
-      book_title: bookTitle,
-      link_url: link.href,
-      page_path: win.location.pathname,
-      page_url: win.location.href,
-      referrer_url: win.document.referrer || "",
-      utm_source: params.get("utm_source") || "",
-      utm_medium: params.get("utm_medium") || "",
-      utm_campaign: params.get("utm_campaign") || "",
+    if (typeof win.gtag !== "function" || !target?.closest) return;
+
+    const link = target.closest(AMAZON_LINK_SELECTOR);
+    if (link) {
+      const params = new URLSearchParams(win.location.search.replace(/^\?/, ""));
+      const bookTitle =
+        link.closest("article")?.querySelector("h2, h3")?.textContent?.trim() ||
+        win.document.querySelector("h1")?.textContent?.trim() ||
+        win.document.title;
+      win.gtag("event", AMAZON_CLICK_EVENT, {
+        book_title: bookTitle,
+        link_url: link.href,
+        page_path: win.location.pathname,
+        page_url: win.location.href,
+        referrer_url: win.document.referrer || "",
+        utm_source: params.get("utm_source") || "",
+        utm_medium: params.get("utm_medium") || "",
+        utm_campaign: params.get("utm_campaign") || "",
+        transport_type: "beacon",
+      });
+    }
+
+    const anchor = target.closest("a");
+    if (!anchor) return;
+    const songClick = songsBookClickFromAnchor(win.location.pathname, anchor);
+    if (!songClick) return;
+    win.gtag("event", SONGS_BOOK_CLICK_EVENT, {
+      song_title: songClick.song_title,
+      book_slug: songClick.book_slug,
       transport_type: "beacon",
     });
-  });
+  }, true);
 
   return true;
 }

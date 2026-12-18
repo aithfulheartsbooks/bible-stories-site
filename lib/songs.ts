@@ -501,7 +501,7 @@ export const songs: Song[] = [
       "Hi Heaven kids sing-along, Jesus Loves the Little Children. Human voices. It sings Woolston's refrain and the public-domain died-for refrain, and no other verse.",
     embedCheck:
       "YouTube oEmbed returned HTTP 200 on 2026-11-11 (author Hi Heaven). The nocookie embed response did not include an owner message that playback on other websites is disabled.",
-    bookLink: book("jonah-and-the-big-fish", "Jonah and the Big Fish"),
+    bookLink: book("jesus-welcomes-children", "Jesus Welcomes Children"),
     lyricsSource:
       "C. Herbert Woolston refrain, The Gospel Message, No. 3 (1913); Beginner and Primary Songs (1915). Hymnary: Public Domain. https://hymnary.org/text/jesus_calls_the_children_dear The died-for refrain is the alternate public-domain refrain attributed to Agnes C. Woolston. https://hymnary.org/text/jesus_died_for_all_the_children This Hi Heaven recording sings those two refrains.",
     lyrics: [

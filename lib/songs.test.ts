@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { books } from "@/app/books";
+import { SONGS_ALL_BOOKS_LABEL } from "@/lib/analytics-traffic";
 import { TONIGHT_SONG_BY_BOOK } from "@/lib/tonight-song";
 import { activeLyricLine } from "@/lib/lyric-sync";
 import {
@@ -120,23 +121,36 @@ test("excluded songs appear nowhere in the song data", () => {
   assert.doesNotMatch(blob, /C-H-R-I-S-T-I-A-N/);
 });
 
-test("every story-song book link resolves", () => {
+test("every song book link points at a catalog book", () => {
   const bookSlugs = new Set(books.map((book) => book.slug));
   const story = songsInGroup("story");
   assert.equal(story.length, groupCount("story"));
   for (const song of story) {
+    assert.ok(song.bookLink, `${song.title} is a story song and needs a book link`);
+  }
+
+  const little = songs.find((song) => song.slug === "jesus-loves-the-little-children");
+  assert.ok(little?.bookLink && little.bookLink.kind === "book");
+  if (little?.bookLink?.kind === "book") {
+    assert.equal(little.bookLink.slug, "jesus-welcomes-children");
+    assert.equal(little.bookLink.href, "/book/jesus-welcomes-children");
+    assert.equal(little.bookLink.anchor, "Read the Jesus Welcomes Children story");
+  }
+
+  for (const song of songs) {
     const link = song.bookLink;
-    assert.ok(link, song.title);
     if (!link) continue;
     if (link.kind === "book") {
-      assert.equal(bookSlugs.has(link.slug), true, link.slug);
+      assert.equal(bookSlugs.has(link.slug), true, `${song.slug} -> ${link.slug}`);
       assert.equal(link.href, `/book/${link.slug}`);
+      assert.equal(books.some((book) => book.slug === link.slug && book.status === "available"), true, link.slug);
       const linked = books.find((book) => book.slug === link.slug);
       assert.ok(linked);
       assert.match(link.anchor, new RegExp(linked.title.replace(/^The /, "").split(" ")[0], "i"));
     } else {
+      assert.equal(link.kind, "all-books");
       assert.equal(link.href, "/");
-      assert.match(link.anchor, /Bible stories/);
+      assert.equal(link.anchor, SONGS_ALL_BOOKS_LABEL);
     }
   }
 });
@@ -281,17 +295,22 @@ test("Ask Angel song knowledge matches the 18-song list", () => {
     assert.equal(songs.some((song) => song.slug === removed || song.title === removed), false, removed);
     assert.equal(knowledge.includes(removed), false, removed);
   }
-  const jonah = answerFromSongs("What song goes with the Jonah story?");
+  const littleLine = knowledge
+    .split("\n")
+    .find((line) => line.includes("Jesus Loves the Little Children") && line.includes("Book link:"));
+  assert.match(littleLine ?? "", /Read the Jesus Welcomes Children story \(\/book\/jesus-welcomes-children\)/);
+  assert.doesNotMatch(littleLine ?? "", /jonah/);
+  const daniel = answerFromSongs("What song goes with the Daniel story?");
   const gentle = answerFromSongs("Can you suggest a gentle bedtime song?");
   const about = answerFromSongs("Where did About go?");
-  assert.match(jonah ?? "", /jesus-loves-the-little-children/);
-  assert.match(jonah ?? "", /\/book\/jonah-and-the-big-fish/);
-  assert.match(jonah ?? "", /\/songs\?song=/);
+  assert.match(daniel ?? "", /dare-to-be-a-daniel/);
+  assert.match(daniel ?? "", /\/book\/daniel-and-the-lions/);
+  assert.match(daniel ?? "", /\/songs\?song=/);
   assert.match(gentle ?? "", /\/songs\?song=/);
   assert.match(about ?? "", /footer/);
   assert.match(about ?? "", /\/about/);
   assert.doesNotMatch(knowledge, /\.\./);
-  console.log("\nASK ANGEL\n" + [jonah, gentle, about].join("\n"));
+  console.log("\nASK ANGEL\n" + [daniel, gentle, about].join("\n"));
 });
 
 test("Ask Angel links /songs and lets a bedtime song question win", () => {
