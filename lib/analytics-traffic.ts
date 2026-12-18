@@ -6,6 +6,7 @@ export const AMAZON_CLICK_EVENT = "amazon_click";
 export const AMAZON_LINK_SELECTOR =
   'a[href*="amazon.com"], a[href*="amzn.to"], a[href*="link.amazon"]';
 export const SONGS_BOOK_CLICK_EVENT = "songs_book_click";
+export const SONG_PLAY_EVENT = "song_play";
 /** Must match the all-books anchor in lib/songs.ts. A test locks the two together. */
 export const SONGS_ALL_BOOKS_LABEL = "Read all the Bible stories";
 
@@ -106,6 +107,20 @@ export function trackRoutePageView(win: AnalyticsWindow): void {
     send_to: GA_MEASUREMENT_ID,
   });
   flushAnalytics(win);
+}
+
+export type SongPlayParams = {
+  song_title: string;
+  song_slug: string;
+};
+
+/** Queues song_play. No flush: playback stays on the page, and gtag sends the hit. */
+export function trackSongPlay(win: AnalyticsWindow, params: SongPlayParams): void {
+  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
+  win.gtag("event", SONG_PLAY_EVENT, {
+    song_title: params.song_title,
+    song_slug: params.song_slug,
+  });
 }
 
 export type SongsBookClick = {
