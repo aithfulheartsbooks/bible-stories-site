@@ -16,6 +16,7 @@ import {
   resolveAnalyticsHost,
   songsBookClickFromAnchor,
   syncInternalTraffic,
+  trackRoutePageView,
   type AnalyticsWindow,
   type KeyValueStorage,
 } from "@/lib/analytics-traffic";
@@ -135,6 +136,7 @@ test("the page mounts the shared boot on every route, including /play", () => {
   const source = fs.readFileSync(path.join(process.cwd(), "components/AnalyticsScripts.tsx"), "utf8");
   const moduleSource = fs.readFileSync(path.join(process.cwd(), "lib/analytics-traffic.ts"), "utf8");
   assert.match(source, /bootAnalytics\(window, \{ sendPageView: !isPlayPath\(pathname\) \}\)/);
+  assert.match(source, /trackRoutePageView\(window\)/);
   assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click/);
   assert.match(moduleSource, /transport_type: "beacon"/);
   assert.match(moduleSource, /addEventListener\("click"/);
@@ -155,6 +157,23 @@ test("songs book clicks send song_title and book_slug without cancelling navigat
   const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/songs" });
   assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
   assert.equal(page.listeners.length, 1);
+
+  const beacons: string[] = [];
+  const flushed: string[] = [];
+  (page.win.navigator as Navigator).sendBeacon = ((url: string) => {
+    beacons.push(String(url));
+    return true;
+  }) as Navigator["sendBeacon"];
+  page.win.PageTransitionEvent = class {
+    type: string;
+    constructor(type: string) {
+      this.type = type;
+    }
+  } as unknown as typeof PageTransitionEvent;
+  page.win.dispatchEvent = ((event: Event) => {
+    flushed.push(event.type);
+    return true;
+  }) as AnalyticsWindow["dispatchEvent"];
 
   const before = page.win.dataLayer!.length;
   let prevented = false;
@@ -177,6 +196,8 @@ test("songs book clicks send song_title and book_slug without cancelling navigat
     book_slug: "jesus-welcomes-children",
     transport_type: "beacon",
   });
+  assert.deepEqual(flushed, ["pagehide"]);
+  assert.equal(beacons.length, 0);
 
   page.listeners[0]({
     target: songAnchor({
@@ -241,42 +262,65 @@ test("songs book clicks send song_title and book_slug without cancelling navigat
   assert.ok(before < page.win.dataLayer!.length);
 });
 
-test("navigating click hits use sendBeacon and other hits stay on fetch", async () => {
-  const sent: string[] = [];
+test("gtag click collects stay on fetch with keepalive and are flushed before navigation", async () => {
+  const sent: Array<{ url: string; keepalive?: boolean }> = [];
   const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/songs" });
   const win = page.win as AnalyticsWindow & {
     fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   };
-  win.fetch = async (input) => {
+  win.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    sent.push(`fetch:${url}`);
+    sent.push({ url, keepalive: init?.keepalive });
     return new Response(null, { status: 200 });
   };
-  (win.navigator as Navigator).sendBeacon = ((url: string) => {
-    sent.push(`beacon:${url}`);
+  const flushed: string[] = [];
+  win.PageTransitionEvent = class {
+    type: string;
+    constructor(type: string) {
+      this.type = type;
+    }
+  } as unknown as typeof PageTransitionEvent;
+  win.dispatchEvent = ((event: Event) => {
+    flushed.push(event.type);
     return true;
-  }) as Navigator["sendBeacon"];
+  }) as AnalyticsWindow["dispatchEvent"];
   assert.equal(bootAnalytics(win, { sendPageView: true }), true);
 
-  for (const name of [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT]) {
-    sent.length = 0;
-    await win.fetch!(`https://www.google-analytics.com/g/collect?en=${name}`, {
-      method: "POST",
-      body: `en=${name}`,
-    });
-    assert.deepEqual(sent, [`beacon:https://www.google-analytics.com/g/collect?en=${name}`]);
-  }
+  sent.length = 0;
+  page.listeners[0]({
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/jesus-welcomes-children",
+      text: "Read the Jesus Welcomes Children story",
+      title: "Jesus Loves the Little Children",
+    }),
+  });
+  assert.deepEqual(flushed, ["pagehide"]);
 
   sent.length = 0;
-  await win.fetch!("https://www.google-analytics.com/g/collect?v=2", {
+  await win.fetch!(`https://www.google-analytics.com/g/collect?v=2&tid=${GA_MEASUREMENT_ID}&en=${SONGS_BOOK_CLICK_EVENT}&ep.song_title=Jesus%20Loves%20the%20Little%20Children&ep.book_slug=jesus-welcomes-children`, {
     method: "POST",
-    body: `en=${SONGS_BOOK_CLICK_EVENT}&ep.book_slug=all`,
   });
-  assert.deepEqual(sent, ["beacon:https://www.google-analytics.com/g/collect?v=2"]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].keepalive, true);
+  const click = new URL(sent[0].url);
+  assert.equal(click.searchParams.get("en"), SONGS_BOOK_CLICK_EVENT);
+  assert.equal(click.searchParams.get("tid"), GA_MEASUREMENT_ID);
+  assert.equal(click.searchParams.get("ep.song_title"), "Jesus Loves the Little Children");
+  assert.equal(click.searchParams.get("ep.book_slug"), "jesus-welcomes-children");
 
   sent.length = 0;
   await win.fetch!("https://www.google-analytics.com/g/collect?en=page_view");
-  assert.deepEqual(sent, ["fetch:https://www.google-analytics.com/g/collect?en=page_view"]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].keepalive, undefined);
+
+  win.location.pathname = "/book/jesus-welcomes-children";
+  win.location.href = "https://www.faithfulheartsbooks.com/book/jesus-welcomes-children";
+  trackRoutePageView(win);
+  const route = Array.from(win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(route[0], "event");
+  assert.equal(route[1], "page_view");
+  assert.equal((route[2] as { page_location: string }).page_location, win.location.href);
+  assert.equal(flushed.at(-1), "pagehide");
 });
 
 function songAnchor(link: { href: string; text: string; title: string }) {

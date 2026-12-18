@@ -549,9 +549,15 @@ const widgetScript = String.raw`
 
     if (/song|sing along|sing-along|hymn/.test(q)) {
       const list = SONG_PAGE.songs || [];
-      const words = ['jonah', 'joshua', 'jericho', 'david', 'goliath', 'daniel', 'zacchaeus', 'christmas', 'manger', 'gentle', 'action', 'bedtime'];
+      const storyWords = [];
+      list.forEach(function (song) {
+        (song.askWords || []).forEach(function (word) {
+          if (storyWords.indexOf(word) === -1) storyWords.push(word);
+        });
+      });
+      const words = storyWords.concat(['gentle', 'action', 'bedtime']);
       const hit = list.find(function (song) {
-        const hay = (song.title + ' ' + song.group + ' ' + song.bookAnchor + ' ' + song.bookHref + ' ' + song.page).toLowerCase();
+        const hay = (song.title + ' ' + song.group + ' ' + song.bookAnchor + ' ' + song.bookHref + ' ' + song.page + ' ' + (song.askWords || []).join(' ')).toLowerCase();
         return words.some(function (word) { return q.indexOf(word) !== -1 && hay.indexOf(word) !== -1; });
       }) || list[0];
       if (hit) {

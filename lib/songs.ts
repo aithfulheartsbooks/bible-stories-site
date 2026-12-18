@@ -1,6 +1,8 @@
 import { songCueTimes } from "@/lib/song-cue-times";
+import { pairForSong, tonightPairingSentence } from "@/lib/song-book-pairing";
 
-// One source of truth for the /songs page and Tonight's song strip.
+// Song words, videos, and groups. Which song belongs with which book lives in
+// lib/song-book-pairing.ts, shared with /tonight and Ask Angel.
 // Lyric text is printed only when a hymnal record or publisher labels it
 // public domain (or the traditional first verse the brief allows). Otherwise
 // the song is video-only and cannot carry a lyrics field.
@@ -387,7 +389,6 @@ export const songs: Song[] = [
     blurb: "The little Lord Jesus asleep on the hay.",
     videoId: "h4Jcl_ax2OE",
     ...vevo("Away in a Manger"),
-    bookLink: book("the-christmas-story", "Christmas Story"),
     lyricsSource:
       "Anonymous stanzas 1-2, 1885; stanza 3 associated with John T. McFarland. Hymnary: Public Domain. https://hymnary.org/text/away_in_a_manger_no_crib_for_a_bed The Nov 5, 2020 CedarmontKidsVEVO description sings this wording (stay by my side / take us to Heaven).",
     lyrics: [
@@ -413,7 +414,6 @@ export const songs: Song[] = [
     blurb: "He climbed up in a sycamore tree.",
     videoId: "C8GJXE7e5s0",
     ...vevo("Zacchaeus"),
-    bookLink: book("zacchaeus", "Zacchaeus"),
     lyricsSource:
       "First verse only. Hymnals mark stanza 1 Traditional; later stanzas are omitted. https://hymnary.org/text/zacchaeus_was_a_wee_little_man The Oct 17, 2013 CedarmontKidsVEVO video is the official recording of this title. Its page did not reprint the lyric.",
     lyrics: [
@@ -453,7 +453,6 @@ export const songs: Song[] = [
     blurb: "And the walls came tumbling down.",
     videoId: "BfJY082DcP8",
     ...listener("Joshua Fought the Battle of Jericho"),
-    bookLink: book("joshua-and-jericho", "Joshua and Jericho"),
     lyricsSource:
       "Traditional spiritual, in print by 1882. Hymnary: Public Domain, men of Gideon, and the walls and ram-horn verses. https://hymnary.org/text/you_may_talk_about_the_men_of_gideon The Oct 19, 2023 Listener Kids recording sings these verses.",
     lyrics: [
@@ -478,7 +477,6 @@ export const songs: Song[] = [
     blurb: "He killed Goliath and shouted for joy.",
     videoId: "3VH0pYbPVUo",
     ...listener("Little David, Play on Your Harp"),
-    bookLink: book("david-and-the-giant", "David and the Giant"),
     lyricsSource:
       "Traditional spiritual. Hymnary: Public Domain. https://hymnary.org/text/little_david_was_a_shepherd_boy The Sep 6, 2025 Listener Kids description sings this refrain and the shepherd-boy verse only.",
     lyrics: [
@@ -501,7 +499,6 @@ export const songs: Song[] = [
       "Hi Heaven kids sing-along, Jesus Loves the Little Children. Human voices. It sings Woolston's refrain and the public-domain died-for refrain, and no other verse.",
     embedCheck:
       "YouTube oEmbed returned HTTP 200 on 2026-11-11 (author Hi Heaven). The nocookie embed response did not include an owner message that playback on other websites is disabled.",
-    bookLink: book("jesus-welcomes-children", "Jesus Welcomes Children"),
     lyricsSource:
       "C. Herbert Woolston refrain, The Gospel Message, No. 3 (1913); Beginner and Primary Songs (1915). Hymnary: Public Domain. https://hymnary.org/text/jesus_calls_the_children_dear The died-for refrain is the alternate public-domain refrain attributed to Agnes C. Woolston. https://hymnary.org/text/jesus_died_for_all_the_children This Hi Heaven recording sings those two refrains.",
     lyrics: [
@@ -525,7 +522,6 @@ export const songs: Song[] = [
     blurb: "Dare to stand alone.",
     videoId: "3k7wqHUpJOI",
     ...vevo("Dare To Be A Daniel"),
-    bookLink: book("daniel-and-the-lions", "Daniel and the Lions"),
     lyricsSource:
       "P. P. Bliss, 1873. Hymnary: Public Domain. https://hymnary.org/text/standing_by_a_purpose_true The Jan 21, 2021 CedarmontKidsVEVO description sings these verses.",
     lyrics: [
@@ -543,6 +539,12 @@ export const songs: Song[] = [
     ],
   }),
 ];
+
+for (const song of songs) {
+  const pair = pairForSong(song.slug);
+  if (!pair) continue;
+  song.bookLink = book(pair.bookSlug, pair.linkTitle);
+}
 
 /** Cue files index the lyrics array, so a "Refrain" label keeps a number. Highlighting uses printed lines only. */
 function printedLineIndex(lyrics: LyricPart[], lyricsIndex: number): number | null {
@@ -613,6 +615,8 @@ export type AskAngelSong = {
   page: string;
   bookHref: string;
   bookAnchor: string;
+  /** Phrases from the shared song-book pairing. Empty when the song has no book. */
+  askWords: string[];
   lyricsOk: boolean;
 };
 
@@ -626,6 +630,7 @@ export function askAngelSongs(): AskAngelSong[] {
     page: `/songs?song=${song.slug}`,
     bookHref: song.bookLink?.href ?? "",
     bookAnchor: song.bookLink?.anchor ?? "",
+    askWords: [...(pairForSong(song.slug)?.askWords ?? [])],
     lyricsOk: song.lyricsStatus === "lyrics-ok",
   }));
 }
@@ -633,15 +638,16 @@ export function askAngelSongs(): AskAngelSong[] {
 export function formatSongKnowledge(): string {
   const lines = askAngelSongs().map((song) => {
     const book = song.bookHref ? ` Book link: ${song.bookAnchor} (${song.bookHref}).` : "";
+    const asked = song.askWords.length ? ` Also asked as: ${song.askWords.join(", ")}.` : "";
     const words = song.lyricsOk
       ? " The printed words are traditional and in the public domain."
       : " Do not call the words public domain. Say to sing along with the video.";
-    return `- ${song.title} (${song.group}). Open ${song.page}.${book} Motion: ${song.tip}${words}`;
+    return `- ${song.title} (${song.group}). Open ${song.page}.${book}${asked} Motion: ${song.tip}${words}`;
   });
   return [
     "SONGS:",
     "- Sing-along page: /songs. The top menu is Home, Tonight, Songs, Play, Free, Churches, Shop. About is not in the top menu. About is a footer link, and the page is still /about.",
-    "- Tonight's song: on /tonight, under the story. Zacchaeus night links to the Zacchaeus song, Joshua and Jericho night to Joshua Fought the Battle of Jericho, David and the Giant night to Little David, Jonah and the Big Fish night to Jesus Loves the Little Children, Daniel and the Lions night to Dare to Be a Daniel, and the Christmas Story night to Away in a Manger. Noah and every other night use This Little Light of Mine.",
+    `- ${tonightPairingSentence()}`,
     ...lines,
   ].join("\n");
 }
@@ -658,12 +664,7 @@ export function answerFromSongs(question: string): string | null {
   }
 
   const catalog = askAngelSongs();
-  const byBook = catalog.find((song) => {
-    const hay = `${song.bookAnchor} ${song.bookHref} ${song.title}`.toLowerCase();
-    return ["jonah", "joshua", "jericho", "david", "goliath", "daniel", "zacchaeus", "christmas", "manger"].some(
-      (word) => q.includes(word) && hay.includes(word),
-    );
-  });
+  const byBook = catalog.find((song) => song.askWords.some((word) => q.includes(word)));
   if (byBook) {
     const book = byBook.bookHref ? ` ${byBook.bookAnchor}: ${byBook.bookHref}.` : "";
     const domain = byBook.lyricsOk ? " The printed words are in the public domain." : "";

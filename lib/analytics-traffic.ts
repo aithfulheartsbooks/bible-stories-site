@@ -55,31 +55,57 @@ export type AnalyticsWindow = Window & {
   gtag?: (...args: unknown[]) => void;
   __FH_ANALYTICS_HOST?: string;
   __fhAnalyticsBooted?: boolean;
+  __fhAnalyticsPath?: string;
+  PageTransitionEvent?: typeof PageTransitionEvent;
 };
 
-// Current gtag.js records transport_type as a custom parameter and sends collect
-// hits with fetch. Click events that immediately navigate are handed to
-// sendBeacon so the hit survives the next page (a new tab, or a full load).
-function sendClickEventsWithBeacon(win: AnalyticsWindow) {
-  const host = win as AnalyticsWindow & {
-    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-    __fhBeaconFetch?: boolean;
-  };
-  const beacon = (win.navigator as Navigator).sendBeacon?.bind(win.navigator);
-  if (host.__fhBeaconFetch || typeof host.fetch !== "function" || typeof beacon !== "function") return;
+type FetchHost = AnalyticsWindow & {
+  fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  __fhOriginalFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  __fhBeaconFetch?: boolean;
+};
+
+// gtag.js batches /g/collect and ignores transport_type on the event (it
+// becomes ep.transport_type). sendBeacon(url, body) is text/plain;charset=UTF-8,
+// which GA4 answers with 204 and then drops, so songs_book_click never reached
+// Realtime while the plain page_view fetch did. Keep gtag's own request and
+// mark it keepalive so navigation cannot cancel it.
+function keepClickCollectsAlive(win: AnalyticsWindow) {
+  const host = win as FetchHost;
+  if (host.__fhBeaconFetch || typeof host.fetch !== "function") return;
   host.__fhBeaconFetch = true;
   const original = host.fetch.bind(host);
+  host.__fhOriginalFetch = original;
   host.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const body = init?.body;
     const bodyText = typeof body === "string" ? body : "";
-    const beaconEvent = url.includes("/g/collect") && BEACON_CLICK_EVENTS.some((name) => url.includes(`en=${name}`) || bodyText.includes(`en=${name}`));
-    if (beaconEvent) {
-      beacon(url, body instanceof ReadableStream ? undefined : body ?? undefined);
-      return Promise.resolve(new Response(null, { status: 204 }));
-    }
+    const clickCollect =
+      url.includes("/g/collect") &&
+      BEACON_CLICK_EVENTS.some((name) => url.includes(`en=${name}`) || bodyText.includes(`en=${name}`));
+    if (clickCollect) return original(input, { ...init, keepalive: true });
     return original(input, init);
   };
+}
+
+/** Ask gtag to send queued hits now, before a navigation unloads the page. */
+export function flushAnalytics(win: AnalyticsWindow): void {
+  const host = win as AnalyticsWindow & { PageTransitionEvent?: typeof PageTransitionEvent };
+  const Ctor = host.PageTransitionEvent || (typeof PageTransitionEvent === "undefined" ? undefined : PageTransitionEvent);
+  if (!Ctor || typeof win.dispatchEvent !== "function") return;
+  win.dispatchEvent(new Ctor("pagehide", { persisted: false }));
+}
+
+/** A client-side route change. The first page view is gtag config; later ones are not. */
+export function trackRoutePageView(win: AnalyticsWindow): void {
+  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
+  win.gtag("event", "page_view", {
+    page_title: win.document?.title || "",
+    page_location: win.location?.href || "",
+    page_path: `${win.location?.pathname || ""}${win.location?.search || ""}`,
+    send_to: GA_MEASUREMENT_ID,
+  });
+  flushAnalytics(win);
 }
 
 export type SongsBookClick = {
@@ -125,7 +151,7 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   if (!isProductionAnalyticsHost(hostname)) return false;
   if (win.__fhAnalyticsBooted) return true;
   win.__fhAnalyticsBooted = true;
-  sendClickEventsWithBeacon(win);
+  keepClickCollectsAlive(win);
 
   const internal = syncInternalTraffic(win.localStorage, win.location.search, win.navigator.webdriver === true);
   const dataLayer = (win.dataLayer = win.dataLayer || []);
@@ -143,6 +169,7 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   const script = win.document.createElement("script");
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+  script.onload = () => flushAnalytics(win);
   win.document.head.appendChild(script);
 
   // Capture phase runs before a Next.js <Link> click handler updates the URL.
@@ -171,17 +198,21 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
         utm_campaign: params.get("utm_campaign") || "",
         transport_type: "beacon",
       });
+      flushAnalytics(win);
     }
 
     const anchor = target.closest("a");
     if (!anchor) return;
     const songClick = songsBookClickFromAnchor(win.location.pathname, anchor);
     if (!songClick) return;
+    // Capture runs before a Next.js <Link> click updates the URL, and it does
+    // not call preventDefault. pagehide flushes gtag's own collect hit now.
     win.gtag("event", SONGS_BOOK_CLICK_EVENT, {
       song_title: songClick.song_title,
       book_slug: songClick.book_slug,
       transport_type: "beacon",
     });
+    flushAnalytics(win);
   }, true);
 
   return true;

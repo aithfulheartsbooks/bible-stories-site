@@ -137,6 +137,14 @@ test("every song book link points at a catalog book", () => {
     assert.equal(little.bookLink.anchor, "Read the Jesus Welcomes Children story");
   }
 
+  const ocean = songs.find((song) => song.slug === "wide-wide-as-the-ocean");
+  assert.ok(ocean?.bookLink && ocean.bookLink.kind === "book");
+  if (ocean?.bookLink?.kind === "book") {
+    assert.equal(ocean.bookLink.slug, "jonah-and-the-big-fish");
+    assert.equal(ocean.bookLink.href, "/book/jonah-and-the-big-fish");
+    assert.equal(ocean.bookLink.anchor, "Read the Jonah and the Big Fish story");
+  }
+
   for (const song of songs) {
     const link = song.bookLink;
     if (!link) continue;
@@ -166,6 +174,9 @@ test("tonight's song matches only real story nights", () => {
   }
   assert.equal(songForTonight("noah-and-gods-big-promise").slug, "this-little-light-of-mine");
   assert.equal(songForTonight("david-and-the-giant").title, findSong("little-david-play-on-your-harp").title);
+  assert.equal(songForTonight("jonah-and-the-big-fish").slug, "wide-wide-as-the-ocean");
+  assert.equal(songForTonight("jonah-and-the-big-fish").title, "Wide, Wide as the Ocean");
+  assert.equal(songForTonight("jesus-welcomes-children").slug, "this-little-light-of-mine");
   for (const slug of ["the-wedding-at-cana", "noah-and-gods-big-promise", "", null, undefined]) {
     assert.equal(songForTonight(slug).slug, "this-little-light-of-mine");
   }
@@ -300,9 +311,20 @@ test("Ask Angel song knowledge matches the 18-song list", () => {
     .find((line) => line.includes("Jesus Loves the Little Children") && line.includes("Book link:"));
   assert.match(littleLine ?? "", /Read the Jesus Welcomes Children story \(\/book\/jesus-welcomes-children\)/);
   assert.doesNotMatch(littleLine ?? "", /jonah/);
+  assert.match(knowledge, /Jonah and the Big Fish night to Wide, Wide as the Ocean/);
+  assert.doesNotMatch(knowledge, /Jonah and the Big Fish night to Jesus Loves the Little Children/);
+  const jonah = answerFromSongs("What song goes with the Jonah story?");
+  const fish = answerFromSongs("What song goes with the big fish?");
+  const whale = answerFromSongs("Which song is about the whale?");
   const daniel = answerFromSongs("What song goes with the Daniel story?");
   const gentle = answerFromSongs("Can you suggest a gentle bedtime song?");
   const about = answerFromSongs("Where did About go?");
+  for (const answer of [jonah, fish, whale]) {
+    assert.match(answer ?? "", /Wide, Wide as the Ocean/);
+    assert.match(answer ?? "", /\/songs\?song=wide-wide-as-the-ocean/);
+    assert.match(answer ?? "", /\/book\/jonah-and-the-big-fish/);
+    assert.match(answer ?? "", /Read the Jonah and the Big Fish story/);
+  }
   assert.match(daniel ?? "", /dare-to-be-a-daniel/);
   assert.match(daniel ?? "", /\/book\/daniel-and-the-lions/);
   assert.match(daniel ?? "", /\/songs\?song=/);
@@ -310,7 +332,7 @@ test("Ask Angel song knowledge matches the 18-song list", () => {
   assert.match(about ?? "", /footer/);
   assert.match(about ?? "", /\/about/);
   assert.doesNotMatch(knowledge, /\.\./);
-  console.log("\nASK ANGEL\n" + [daniel, gentle, about].join("\n"));
+  console.log("\nASK ANGEL\n" + [jonah, fish, whale, daniel, gentle, about].join("\n"));
 });
 
 test("Ask Angel links /songs and lets a bedtime song question win", () => {
