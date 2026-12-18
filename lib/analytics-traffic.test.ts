@@ -8,10 +8,13 @@ import {
   ANALYTICS_HOST_OVERRIDE,
   GA_MEASUREMENT_ID,
   INTERNAL_STORAGE_KEY,
+  SONGS_ALL_BOOKS_LABEL,
+  SONGS_BOOK_CLICK_EVENT,
   bootAnalytics,
   isPlayPath,
   isProductionAnalyticsHost,
   resolveAnalyticsHost,
+  songsBookClickFromAnchor,
   syncInternalTraffic,
   type AnalyticsWindow,
   type KeyValueStorage,
@@ -132,11 +135,174 @@ test("the page mounts the shared boot on every route, including /play", () => {
   const source = fs.readFileSync(path.join(process.cwd(), "components/AnalyticsScripts.tsx"), "utf8");
   const moduleSource = fs.readFileSync(path.join(process.cwd(), "lib/analytics-traffic.ts"), "utf8");
   assert.match(source, /bootAnalytics\(window, \{ sendPageView: !isPlayPath\(pathname\) \}\)/);
-  assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click/);
+  assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click/);
   assert.match(moduleSource, /transport_type: "beacon"/);
   assert.match(moduleSource, /addEventListener\("click"/);
-  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 1);
+  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 2);
+  assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
+  assert.equal(moduleSource.match(/addEventListener\("click"/g)?.length, 1);
+  assert.match(moduleSource, /addEventListener\("click", \(event\) => \{[\s\S]*\}, true\);/);
+  const songsPage = fs.readFileSync(path.join(process.cwd(), "app/songs/page.tsx"), "utf8");
+  const songsClient = fs.readFileSync(path.join(process.cwd(), "app/songs/SongsClient.tsx"), "utf8");
+  assert.match(songsPage, /<a href=\{song\.bookLink\.href\}/);
+  assert.match(songsClient, /href=\{song\.bookLink\.href\}/);
+  assert.doesNotMatch(songsPage, /songs_book_click|gtag\(/);
+  assert.doesNotMatch(songsClient, /songs_book_click|gtag\(/);
+  assert.doesNotMatch(songsClient, /<Link/);
 });
+
+test("songs book clicks send song_title and book_slug without cancelling navigation", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/songs" });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  assert.equal(page.listeners.length, 1);
+
+  const before = page.win.dataLayer!.length;
+  let prevented = false;
+  page.listeners[0]({
+    preventDefault() {
+      prevented = true;
+    },
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/jesus-welcomes-children",
+      text: "Read the Jesus Welcomes Children story",
+      title: "Jesus Loves the Little Children",
+    }),
+  });
+  assert.equal(prevented, false);
+  const click = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(click[0], "event");
+  assert.equal(click[1], SONGS_BOOK_CLICK_EVENT);
+  assert.deepEqual(click[2], {
+    song_title: "Jesus Loves the Little Children",
+    book_slug: "jesus-welcomes-children",
+    transport_type: "beacon",
+  });
+
+  page.listeners[0]({
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/",
+      text: SONGS_ALL_BOOKS_LABEL,
+      title: "The B-I-B-L-E",
+    }),
+  });
+  const allBooks = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.deepEqual(allBooks[2], {
+    song_title: "The B-I-B-L-E",
+    book_slug: "all",
+    transport_type: "beacon",
+  });
+
+  const afterAll = page.win.dataLayer!.length;
+  page.listeners[0]({
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/",
+      text: "Home",
+      title: "Kids Church Songs",
+    }),
+  });
+  page.listeners[0]({
+    target: songAnchor({
+      href: "https://www.amazon.com/dp/B0H1CG1P1X",
+      text: "Buy",
+      title: "Zacchaeus",
+    }),
+  });
+  assert.equal(page.win.dataLayer!.length, afterAll + 1);
+  const amazon = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(amazon[1], AMAZON_CLICK_EVENT);
+
+  const elsewhere = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/" });
+  assert.equal(bootAnalytics(elsewhere.win, { sendPageView: true }), true);
+  const elsewhereBefore = elsewhere.win.dataLayer!.length;
+  elsewhere.listeners[0]({
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/zacchaeus",
+      text: "Read the Zacchaeus story",
+      title: "Zacchaeus Was a Wee Little Man",
+    }),
+  });
+  assert.equal(elsewhere.win.dataLayer!.length, elsewhereBefore);
+
+  assert.deepEqual(
+    songsBookClickFromAnchor("/songs", {
+      href: "/book/daniel-and-the-lions",
+      textContent: "Read the Daniel and the Lions story",
+      closest: () => ({ querySelector: () => ({ textContent: "Dare to Be a Daniel" }) }),
+    }),
+    { song_title: "Dare to Be a Daniel", book_slug: "daniel-and-the-lions" },
+  );
+  assert.equal(
+    songsBookClickFromAnchor("/book/zacchaeus", {
+      href: "/book/zacchaeus",
+      textContent: "Read the Zacchaeus story",
+    }),
+    null,
+  );
+  assert.ok(before < page.win.dataLayer!.length);
+});
+
+test("navigating click hits use sendBeacon and other hits stay on fetch", async () => {
+  const sent: string[] = [];
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/songs" });
+  const win = page.win as AnalyticsWindow & {
+    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  };
+  win.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    sent.push(`fetch:${url}`);
+    return new Response(null, { status: 200 });
+  };
+  (win.navigator as Navigator).sendBeacon = ((url: string) => {
+    sent.push(`beacon:${url}`);
+    return true;
+  }) as Navigator["sendBeacon"];
+  assert.equal(bootAnalytics(win, { sendPageView: true }), true);
+
+  for (const name of [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT]) {
+    sent.length = 0;
+    await win.fetch!(`https://www.google-analytics.com/g/collect?en=${name}`, {
+      method: "POST",
+      body: `en=${name}`,
+    });
+    assert.deepEqual(sent, [`beacon:https://www.google-analytics.com/g/collect?en=${name}`]);
+  }
+
+  sent.length = 0;
+  await win.fetch!("https://www.google-analytics.com/g/collect?v=2", {
+    method: "POST",
+    body: `en=${SONGS_BOOK_CLICK_EVENT}&ep.book_slug=all`,
+  });
+  assert.deepEqual(sent, ["beacon:https://www.google-analytics.com/g/collect?v=2"]);
+
+  sent.length = 0;
+  await win.fetch!("https://www.google-analytics.com/g/collect?en=page_view");
+  assert.deepEqual(sent, ["fetch:https://www.google-analytics.com/g/collect?en=page_view"]);
+});
+
+function songAnchor(link: { href: string; text: string; title: string }) {
+  const anchor = {
+    href: link.href,
+    textContent: link.text,
+    closest(selector: string) {
+      if (selector !== "article") return null;
+      return {
+        querySelector(sel: string) {
+          if (sel.includes("h2") || sel.includes("font-display")) return { textContent: link.title };
+          return null;
+        },
+      };
+    },
+  };
+  return {
+    closest(selector: string) {
+      if (selector === AMAZON_LINK_SELECTOR) {
+        return link.href.includes("amazon.com") ? anchor : null;
+      }
+      if (selector === "a") return anchor;
+      return null;
+    },
+  };
+}
 
 function fakeWindow(options: {
   hostname: string;
@@ -145,7 +311,10 @@ function fakeWindow(options: {
   webdriver?: boolean;
   override?: string;
 }) {
-  const listeners: Array<(event: { target: { closest: (selector: string) => unknown } | null }) => void> = [];
+  const listeners: Array<(event: {
+    preventDefault?: () => void;
+    target: { closest: (selector: string) => unknown } | null;
+  }) => void> = [];
   const scripts: string[] = [];
   const win = {
     location: {
@@ -167,7 +336,10 @@ function fakeWindow(options: {
       createElement() {
         return { async: false, src: "" };
       },
-      addEventListener(_type: string, listener: (event: { target: { closest: (selector: string) => unknown } | null }) => void) {
+      addEventListener(_type: string, listener: (event: {
+        preventDefault?: () => void;
+        target: { closest: (selector: string) => unknown } | null;
+      }) => void) {
         listeners.push(listener);
       },
       querySelector() {
