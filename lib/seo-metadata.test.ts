@@ -224,6 +224,7 @@ test("sitemap lists every indexable url and does not invent lastmod", () => {
   assert.deepEqual(new Set(locs.filter((loc) => !loc.includes("/book/"))), new Set(indexable));
   assert.equal(locs.length, indexable.length + available.length);
   assert.ok(locs.includes(`${SITE_ORIGIN}/privacy`));
+  assert.equal(locs.includes(`${SITE_ORIGIN}/map`), true);
   assert.equal(new Set(locs).size, locs.length);
 
   const pathValues = new Set<string>(Object.values(sitePaths));

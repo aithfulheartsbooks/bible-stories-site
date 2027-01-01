@@ -1,0 +1,16 @@
+{
+  "bounds": {
+    "west": 24,
+    "south": 24,
+    "east": 47.04,
+    "north": 42
+  },
+  "minZoom": 5,
+  "maxZoom": 8,
+  "tileSize": 256,
+  "tilePixelSize": 512,
+  "format": "webp",
+  "source": "public/map/source/bible-lands.webp",
+  "placeholder": false,
+  "tiles": 387
+}

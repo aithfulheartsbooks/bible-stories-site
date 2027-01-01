@@ -7,6 +7,10 @@ export const AMAZON_LINK_SELECTOR =
   'a[href*="amazon.com"], a[href*="amzn.to"], a[href*="link.amazon"]';
 export const SONGS_BOOK_CLICK_EVENT = "songs_book_click";
 export const SONG_PLAY_EVENT = "song_play";
+export const MAP_VIEW_EVENT = "map_view";
+export const MAP_PIN_OPEN_EVENT = "pin_open";
+export const MAP_BOOK_CLICK_EVENT = "book_click";
+export const MAP_REAL_PLACE_TOGGLE_EVENT = "real_place_toggle";
 export const HOME_MORE_CLICK_EVENT = "home_more_click";
 export const HOME_MORE_LINK_ATTR = "data-home-more-click";
 export const CHURCHES_MORE_CLICK_EVENT = "churches_more_click";
@@ -19,6 +23,7 @@ const BEACON_CLICK_EVENTS = [
   SONGS_BOOK_CLICK_EVENT,
   HOME_MORE_CLICK_EVENT,
   CHURCHES_MORE_CLICK_EVENT,
+  MAP_BOOK_CLICK_EVENT,
 ];
 
 const PRODUCTION_HOSTS = ["www.faithfulheartsbooks.com", "faithfulheartsbooks.com"];
@@ -130,6 +135,45 @@ export function trackSongPlay(win: AnalyticsWindow, params: SongPlayParams): voi
     song_title: params.song_title,
     song_slug: params.song_slug,
   });
+}
+
+export function trackMapView(win: AnalyticsWindow): void {
+  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
+  win.gtag("event", MAP_VIEW_EVENT, {});
+}
+
+export type MapPinOpenParams = {
+  book_slug: string;
+};
+
+export function trackMapPinOpen(win: AnalyticsWindow, params: MapPinOpenParams): void {
+  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
+  win.gtag("event", MAP_PIN_OPEN_EVENT, {
+    book_slug: params.book_slug,
+  });
+}
+
+export type MapRealPlaceToggleParams = {
+  state: "on" | "off";
+};
+
+export function trackMapRealPlaceToggle(win: AnalyticsWindow, params: MapRealPlaceToggleParams): void {
+  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
+  win.gtag("event", MAP_REAL_PLACE_TOGGLE_EVENT, {
+    state: params.state,
+  });
+}
+
+export function mapBookClickFromAnchor(pathname: string, href: string): { book_slug: string } | null {
+  if (pathname !== "/map") return null;
+  try {
+    const path = new URL(href, "https://www.faithfulheartsbooks.com").pathname;
+    const match = path.match(/^\/book\/([^/]+)\/?$/);
+    const bookSlug = match ? decodeURIComponent(match[1]) : "";
+    return bookSlug ? { book_slug: bookSlug } : null;
+  } catch {
+    return null;
+  }
 }
 
 export type SongsBookClick = {
@@ -291,9 +335,19 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
     }
 
     const churchesMore = churchesMoreClickFromAnchor(win.location.pathname, anchor);
-    if (!churchesMore) return;
-    win.gtag("event", CHURCHES_MORE_CLICK_EVENT, {
-      book_slug: churchesMore.book_slug,
+    if (churchesMore) {
+      win.gtag("event", CHURCHES_MORE_CLICK_EVENT, {
+        book_slug: churchesMore.book_slug,
+        transport_type: "beacon",
+      });
+      flushAnalytics(win);
+      return;
+    }
+
+    const mapClick = mapBookClickFromAnchor(win.location.pathname, anchor.href);
+    if (!mapClick) return;
+    win.gtag("event", MAP_BOOK_CLICK_EVENT, {
+      book_slug: mapClick.book_slug,
       transport_type: "beacon",
     });
     flushAnalytics(win);

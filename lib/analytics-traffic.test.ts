@@ -12,6 +12,10 @@ import {
   HOME_MORE_CLICK_EVENT,
   HOME_MORE_LINK_ATTR,
   INTERNAL_STORAGE_KEY,
+  MAP_BOOK_CLICK_EVENT,
+  MAP_PIN_OPEN_EVENT,
+  MAP_REAL_PLACE_TOGGLE_EVENT,
+  MAP_VIEW_EVENT,
   SONGS_ALL_BOOKS_LABEL,
   SONGS_BOOK_CLICK_EVENT,
   bootAnalytics,
@@ -20,8 +24,12 @@ import {
   isPlayPath,
   isProductionAnalyticsHost,
   resolveAnalyticsHost,
+  mapBookClickFromAnchor,
   songsBookClickFromAnchor,
   syncInternalTraffic,
+  trackMapPinOpen,
+  trackMapRealPlaceToggle,
+  trackMapView,
   trackRoutePageView,
   type AnalyticsWindow,
   type KeyValueStorage,
@@ -146,9 +154,10 @@ test("the page mounts the shared boot on every route, including /play", () => {
   assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click|home_more_click|churches_more_click/);
   assert.match(moduleSource, /transport_type: "beacon"/);
   assert.match(moduleSource, /addEventListener\("click"/);
-  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 4);
+  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 5);
   assert.match(moduleSource, /HOME_MORE_CLICK_EVENT/);
   assert.match(moduleSource, /CHURCHES_MORE_CLICK_EVENT/);
+  assert.match(moduleSource, /MAP_BOOK_CLICK_EVENT/);
   assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
   assert.equal(moduleSource.match(/addEventListener\("click"/g)?.length, 1);
   assert.match(moduleSource, /addEventListener\("click", \(event\) => \{[\s\S]*\}, true\);/);
@@ -525,6 +534,61 @@ test("gtag click collects stay on fetch with keepalive and are flushed before na
   assert.equal(route[1], "page_view");
   assert.equal((route[2] as { page_location: string }).page_location, win.location.href);
   assert.equal(flushed.at(-1), "pagehide");
+});
+
+test("map events send typed params and book clicks flush before navigation", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/map" });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  const flushed: string[] = [];
+  page.win.PageTransitionEvent = class {
+    type: string;
+    constructor(type: string) {
+      this.type = type;
+    }
+  } as unknown as typeof PageTransitionEvent;
+  page.win.dispatchEvent = ((event: Event) => {
+    flushed.push(event.type);
+    return true;
+  }) as AnalyticsWindow["dispatchEvent"];
+
+  trackMapView(page.win);
+  const view = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(view[0], "event");
+  assert.equal(view[1], MAP_VIEW_EVENT);
+
+  trackMapPinOpen(page.win, { book_slug: "noah-and-gods-big-promise" });
+  const pin = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(pin[1], MAP_PIN_OPEN_EVENT);
+  assert.deepEqual(pin[2], { book_slug: "noah-and-gods-big-promise" });
+
+  trackMapRealPlaceToggle(page.win, { state: "on" });
+  const satellite = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(satellite[1], MAP_REAL_PLACE_TOGGLE_EVENT);
+  assert.deepEqual(satellite[2], { state: "on" });
+
+  page.listeners[0]({
+    target: {
+      closest(selector: string) {
+        if (selector === "a") {
+          return { href: "https://www.faithfulheartsbooks.com/book/daniel-and-the-lions" };
+        }
+        return null;
+      },
+    },
+  });
+  const click = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(click[1], MAP_BOOK_CLICK_EVENT);
+  assert.deepEqual(click[2], {
+    book_slug: "daniel-and-the-lions",
+    transport_type: "beacon",
+  });
+  assert.deepEqual(flushed, ["pagehide"]);
+
+  assert.deepEqual(mapBookClickFromAnchor("/map", "/book/moses-and-the-red-sea"), {
+    book_slug: "moses-and-the-red-sea",
+  });
+  assert.equal(mapBookClickFromAnchor("/songs", "/book/moses-and-the-red-sea"), null);
+  assert.equal(mapBookClickFromAnchor("/map", "/free-resources"), null);
 });
 
 function churchesMoreAnchor(link: { href: string; slug: string }) {

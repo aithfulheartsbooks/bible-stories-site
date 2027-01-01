@@ -60,6 +60,17 @@ export default function FreeResourcesPage() {
           </div>
         </div>
 
+        <a
+          href="/map"
+          className="opacity-0 animate-fade-up mx-auto mt-10 mb-10 flex max-w-2xl flex-col rounded-3xl border border-white/80 bg-white/55 p-6 text-left shadow-sm backdrop-blur-md"
+        >
+          <span className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">Bible Story Map</span>
+          <h2 className="mt-2 font-display text-2xl font-bold text-chestnut">Visit the stories on a map</h2>
+          <p className="mt-3 text-base leading-relaxed text-chestnut-soft">
+            Start with Creation, then tap a friend to visit their Bible story. A free map for ages 3–8.
+          </p>
+        </a>
+
         <ResourceCollection resources={resources} />
 
         <div
