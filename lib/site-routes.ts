@@ -16,6 +16,7 @@ export const sitePaths = {
   newsletterThankYou: "/newsletter/thank-you",
   secretBookWheel: "/secret-book-wheel",
   secretGiveawayLab: "/secret-giveaway-lab",
+  map: "/map",
 } as const;
 
 export type SitePath = (typeof sitePaths)[keyof typeof sitePaths];
