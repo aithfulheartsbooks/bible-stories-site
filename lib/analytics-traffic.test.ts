@@ -7,10 +7,13 @@ import {
   AMAZON_LINK_SELECTOR,
   ANALYTICS_HOST_OVERRIDE,
   GA_MEASUREMENT_ID,
+  HOME_MORE_CLICK_EVENT,
+  HOME_MORE_LINK_ATTR,
   INTERNAL_STORAGE_KEY,
   SONGS_ALL_BOOKS_LABEL,
   SONGS_BOOK_CLICK_EVENT,
   bootAnalytics,
+  homeMoreClickFromAnchor,
   isPlayPath,
   isProductionAnalyticsHost,
   resolveAnalyticsHost,
@@ -137,10 +140,11 @@ test("the page mounts the shared boot on every route, including /play", () => {
   const moduleSource = fs.readFileSync(path.join(process.cwd(), "lib/analytics-traffic.ts"), "utf8");
   assert.match(source, /bootAnalytics\(window, \{ sendPageView: !isPlayPath\(pathname\) \}\)/);
   assert.match(source, /trackRoutePageView\(window\)/);
-  assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click/);
+  assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click|home_more_click/);
   assert.match(moduleSource, /transport_type: "beacon"/);
   assert.match(moduleSource, /addEventListener\("click"/);
-  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 2);
+  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 3);
+  assert.match(moduleSource, /HOME_MORE_CLICK_EVENT/);
   assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
   assert.equal(moduleSource.match(/addEventListener\("click"/g)?.length, 1);
   assert.match(moduleSource, /addEventListener\("click", \(event\) => \{[\s\S]*\}, true\);/);
@@ -262,6 +266,88 @@ test("songs book clicks send song_title and book_slug without cancelling navigat
   assert.ok(before < page.win.dataLayer!.length);
 });
 
+test("homepage more-about clicks send book_slug without cancelling navigation", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/" });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  const flushed: string[] = [];
+  page.win.PageTransitionEvent = class {
+    type: string;
+    constructor(type: string) {
+      this.type = type;
+    }
+  } as unknown as typeof PageTransitionEvent;
+  page.win.dispatchEvent = ((event: Event) => {
+    flushed.push(event.type);
+    return true;
+  }) as AnalyticsWindow["dispatchEvent"];
+
+  let prevented = false;
+  page.listeners[0]({
+    preventDefault() {
+      prevented = true;
+    },
+    target: homeMoreAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/noah-and-gods-big-promise",
+      slug: "noah-and-gods-big-promise",
+    }),
+  });
+  assert.equal(prevented, false);
+  const click = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(click[0], "event");
+  assert.equal(click[1], HOME_MORE_CLICK_EVENT);
+  assert.deepEqual(click[2], {
+    book_slug: "noah-and-gods-big-promise",
+    transport_type: "beacon",
+  });
+  assert.deepEqual(flushed, ["pagehide"]);
+
+  const afterHome = page.win.dataLayer!.length;
+  page.listeners[0]({
+    target: songAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/noah-and-gods-big-promise",
+      text: "Noah and God's Big Promise",
+      title: "Noah and God's Big Promise",
+    }),
+  });
+  assert.equal(page.win.dataLayer!.length, afterHome);
+
+  const bookPage = fakeWindow({
+    hostname: "www.faithfulheartsbooks.com",
+    pathname: "/book/noah-and-gods-big-promise",
+  });
+  assert.equal(bootAnalytics(bookPage.win, { sendPageView: true }), true);
+  const bookBefore = bookPage.win.dataLayer!.length;
+  bookPage.listeners[0]({
+    target: homeMoreAnchor({
+      href: "https://www.faithfulheartsbooks.com/book/noah-and-gods-big-promise",
+      slug: "noah-and-gods-big-promise",
+    }),
+  });
+  assert.equal(bookPage.win.dataLayer!.length, bookBefore);
+
+  assert.deepEqual(
+    homeMoreClickFromAnchor("/", {
+      href: "/book/david-and-the-giant",
+      getAttribute: (name) => (name === HOME_MORE_LINK_ATTR ? "david-and-the-giant" : null),
+    }),
+    { book_slug: "david-and-the-giant" },
+  );
+  assert.equal(
+    homeMoreClickFromAnchor("/", {
+      href: "/book/david-and-the-giant",
+      getAttribute: () => null,
+    }),
+    null,
+  );
+  assert.equal(
+    homeMoreClickFromAnchor("/tonight", {
+      href: "/book/david-and-the-giant",
+      getAttribute: (name) => (name === HOME_MORE_LINK_ATTR ? "david-and-the-giant" : null),
+    }),
+    null,
+  );
+});
+
 test("gtag click collects stay on fetch with keepalive and are flushed before navigation", async () => {
   const sent: Array<{ url: string; keepalive?: boolean }> = [];
   const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/songs" });
@@ -309,6 +395,17 @@ test("gtag click collects stay on fetch with keepalive and are flushed before na
   assert.equal(click.searchParams.get("ep.book_slug"), "jesus-welcomes-children");
 
   sent.length = 0;
+  await win.fetch!(
+    `https://www.google-analytics.com/g/collect?v=2&tid=${GA_MEASUREMENT_ID}&en=${HOME_MORE_CLICK_EVENT}&ep.book_slug=noah-and-gods-big-promise`,
+    { method: "POST" },
+  );
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].keepalive, true);
+  const homeCollect = new URL(sent[0].url);
+  assert.equal(homeCollect.searchParams.get("en"), HOME_MORE_CLICK_EVENT);
+  assert.equal(homeCollect.searchParams.get("ep.book_slug"), "noah-and-gods-big-promise");
+
+  sent.length = 0;
   await win.fetch!("https://www.google-analytics.com/g/collect?en=page_view");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].keepalive, undefined);
@@ -322,6 +419,26 @@ test("gtag click collects stay on fetch with keepalive and are flushed before na
   assert.equal((route[2] as { page_location: string }).page_location, win.location.href);
   assert.equal(flushed.at(-1), "pagehide");
 });
+
+function homeMoreAnchor(link: { href: string; slug: string }) {
+  const anchor = {
+    href: link.href,
+    textContent: "More about this book ›",
+    getAttribute(name: string) {
+      return name === HOME_MORE_LINK_ATTR ? link.slug : null;
+    },
+    closest() {
+      return null;
+    },
+  };
+  return {
+    closest(selector: string) {
+      if (selector === AMAZON_LINK_SELECTOR) return null;
+      if (selector === "a") return anchor;
+      return null;
+    },
+  };
+}
 
 function songAnchor(link: { href: string; text: string; title: string }) {
   const anchor = {
