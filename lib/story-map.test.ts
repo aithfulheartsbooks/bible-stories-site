@@ -14,9 +14,13 @@ import { siteNavItems } from "@/lib/site-nav";
 import {
   EOX_S2CLOUDLESS_2016_URL,
   STORY_MAP_ATTRIBUTION,
+  STORY_MAP_PIN_HIT_MIN,
+  STORY_MAP_PIN_SIZE,
+  STORY_MAP_TILES,
   neighborStop,
   stopIsInsideMapBounds,
   storyMapStopFromHash,
+  storyMapStopLatLngs,
   storyMapStopsInBibleOrder,
   storyMapUrlWithStopHash,
 } from "@/lib/story-map";
@@ -188,6 +192,19 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(page, /INITIAL_MAP_TILE_HREFS/);
   const stops = fs.readFileSync(path.join(root, "app/map/StoryMapStops.tsx"), "utf8");
   assert.match(stops, /loading="lazy"/);
+  assert.equal(STORY_MAP_TILES.maxZoom, 7);
+  assert.equal(STORY_MAP_PIN_SIZE >= STORY_MAP_PIN_HIT_MIN, true);
+  assert.equal(STORY_MAP_PIN_HIT_MIN, 44);
+  assert.equal(storyMapStopLatLngs().length, 3);
+  const client = fs.readFileSync(path.join(root, "app/map/StoryMapClient.tsx"), "utf8");
+  const css = fs.readFileSync(path.join(root, "app/map/map.css"), "utf8");
+  assert.match(client, /fitBounds/);
+  assert.match(client, /storyMapStopLatLngs/);
+  assert.match(client, /See the whole map/);
+  assert.match(client, /onClick=\{fitStoryBounds\}/);
+  assert.doesNotMatch(client, /matches \? 8 : 7/);
+  assert.match(css, /min-width:\s*44px/);
+  assert.match(css, /min-height:\s*44px/);
   for (const slug of STORY_MAP_BOOK_SLUGS) {
     for (const width of [64, 128, 192, 256]) {
       assert.equal(fs.existsSync(path.join(root, `public/map/pins/${slug}-${width}.webp`)), true);

@@ -264,12 +264,16 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 .story-map-pin-wrap {
   background: transparent;
   border: 0;
+  width: 64px !important;
+  height: 64px !important;
 }
 
 .story-map-pin {
   display: flex;
   width: 64px;
   height: 64px;
+  min-width: 44px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   border: 0;

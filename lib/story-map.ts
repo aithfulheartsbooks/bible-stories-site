@@ -19,10 +19,13 @@ export const STORY_MAP_BOUNDS = {
 
 export const STORY_MAP_TILES = {
   minZoom: 5,
-  maxZoom: 8,
+  maxZoom: 7,
   tileSize: 256,
   url: "/map/tiles/{z}/{x}/{y}.webp",
 } as const;
+
+export const STORY_MAP_PIN_SIZE = 64;
+export const STORY_MAP_PIN_HIT_MIN = 44;
 
 /** EOX Sentinel-2 cloudless 2016, CC BY 4.0. Do not use 2018+ layers. */
 export const EOX_S2CLOUDLESS_2016_URL =
@@ -79,6 +82,12 @@ export function storyMapUrlWithStopHash(
 
 export function storyMapStopsInBibleOrder(): readonly StoryMapStop[] {
   return STORY_MAP_STOP_LIST;
+}
+
+export function storyMapStopLatLngs(
+  stops: readonly StoryMapStop[] = STORY_MAP_STOP_LIST,
+): Array<[number, number]> {
+  return stops.map((stop) => [stop.latitude, stop.longitude]);
 }
 
 export function neighborStop(slug: StoryMapBookSlug, direction: "next" | "back"): StoryMapStop | null {
