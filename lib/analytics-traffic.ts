@@ -87,6 +87,31 @@ type FetchHost = AnalyticsWindow & {
   __fhBeaconFetch?: boolean;
 };
 
+function collectParams(url: string, bodyText: string) {
+  const params = new URLSearchParams();
+  try {
+    const parsed = new URL(url, "https://www.google-analytics.com");
+    for (const [key, value] of parsed.searchParams) params.set(key, value);
+  } catch {
+    // A malformed collect URL is left for gtag's own request.
+  }
+  if (bodyText) {
+    for (const line of bodyText.split("\n")) {
+      for (const [key, value] of new URLSearchParams(line)) {
+        if (!params.has(key)) params.set(key, value);
+      }
+    }
+  }
+  return params;
+}
+
+/** GA4 enhanced measurement sends its own history page_view without our page_path. */
+export function isAutomaticGaPageView(url: string, bodyText = "") {
+  if (!url.includes("/g/collect")) return false;
+  const params = collectParams(url, bodyText);
+  return params.get("en") === "page_view" && !params.get("dp");
+}
+
 // gtag.js batches /g/collect and ignores transport_type on the event (it
 // becomes ep.transport_type). sendBeacon(url, body) is text/plain;charset=UTF-8,
 // which GA4 answers with 204 and then drops, so songs_book_click never reached
@@ -102,6 +127,9 @@ function keepClickCollectsAlive(win: AnalyticsWindow) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const body = init?.body;
     const bodyText = typeof body === "string" ? body : "";
+    // send_page_view:false stops the config hit, not the history hit. Drop that
+    // automatic page_view so the manual route page_view is the only one sent.
+    if (isAutomaticGaPageView(url, bodyText)) return Promise.resolve(new Response(null, { status: 204 }));
     const clickCollect =
       url.includes("/g/collect") &&
       BEACON_CLICK_EVENTS.some((name) => url.includes(`en=${name}`) || bodyText.includes(`en=${name}`));
@@ -158,19 +186,18 @@ function flushAnalyticsQueue(win: AnalyticsWindow): void {
   }
 }
 
-/** A client-side route change. The first page view is gtag config; later ones are not. */
+function pageViewParams(win: AnalyticsWindow) {
+  return {
+    page_title: win.document?.title || "",
+    page_location: win.location?.href || "",
+    page_path: `${win.location?.pathname || ""}${win.location?.search || ""}`,
+    send_to: GA_MEASUREMENT_ID,
+  };
+}
+
+/** A client-side route change. Config never sends page_view; this does. */
 export function trackRoutePageView(win: AnalyticsWindow): void {
-  sendAnalyticsEvent(
-    win,
-    "page_view",
-    {
-      page_title: win.document?.title || "",
-      page_location: win.location?.href || "",
-      page_path: `${win.location?.pathname || ""}${win.location?.search || ""}`,
-      send_to: GA_MEASUREMENT_ID,
-    },
-    true,
-  );
+  sendAnalyticsEvent(win, "page_view", pageViewParams(win), true);
 }
 
 export type SongPlayParams = {
@@ -320,8 +347,10 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   win.gtag = gtag;
   gtag("js", new Date());
   if (internal) gtag("set", { traffic_type: "internal" });
-  if (options.sendPageView) gtag("config", GA_MEASUREMENT_ID);
-  else gtag("config", GA_MEASUREMENT_ID, { send_page_view: false });
+  // GA4 enhanced measurement also sends page_view on history changes. Own every
+  // page_view here so a client-side route cannot be counted twice.
+  gtag("config", GA_MEASUREMENT_ID, { send_page_view: false });
+  if (options.sendPageView) sendAnalyticsEvent(win, "page_view", pageViewParams(win));
   flushAnalyticsQueue(win);
 
   const script = win.document.createElement("script");
