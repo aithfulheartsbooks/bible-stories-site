@@ -183,6 +183,11 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.equal(fs.existsSync(path.join(root, "public/map/tiles/5")), true);
   assert.equal(fs.existsSync(path.join(root, "public/map/lqip.webp")), true);
   assert.equal(fs.existsSync(path.join(root, "art-staging")), false);
+  const page = fs.readFileSync(path.join(root, "app/map/page.tsx"), "utf8");
+  assert.match(page, /rel="preload" href="\/map\/lqip\.webp"/);
+  assert.match(page, /INITIAL_MAP_TILE_HREFS/);
+  const stops = fs.readFileSync(path.join(root, "app/map/StoryMapStops.tsx"), "utf8");
+  assert.match(stops, /loading="lazy"/);
   for (const slug of STORY_MAP_BOOK_SLUGS) {
     for (const width of [64, 128, 192, 256]) {
       assert.equal(fs.existsSync(path.join(root, `public/map/pins/${slug}-${width}.webp`)), true);

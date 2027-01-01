@@ -37,6 +37,8 @@ export default function StoryMapStops() {
                 alt={stop.sceneAlt}
                 width={scene.width}
                 height={scene.height}
+                loading="lazy"
+                decoding="async"
               />
             </picture>
             <p className="story-map-story">{stop.story}</p>

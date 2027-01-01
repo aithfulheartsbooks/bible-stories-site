@@ -400,7 +400,9 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         bounds,
         noWrap: true,
         errorTileUrl: "",
-        keepBuffer: 2,
+        keepBuffer: 1,
+        updateWhenIdle: false,
+        updateWhenZooming: false,
       });
       illustrated.addTo(map);
       illustratedRef.current = illustrated;
@@ -431,18 +433,11 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       setMapReady(true);
     };
 
-    const idle = window.requestIdleCallback?.(() => {
-      void start();
-    }, { timeout: 900 });
-    const fallback = window.setTimeout(() => {
-      void start();
-    }, 200);
+    void start();
 
     return () => {
       cancelled = true;
       mapStartingRef.current = false;
-      if (idle) window.cancelIdleCallback?.(idle);
-      window.clearTimeout(fallback);
       mapRef.current?.remove();
       mapRef.current = null;
     };
@@ -589,6 +584,11 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
   return (
     <div className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}`}>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: "document.currentScript&&document.currentScript.parentElement&&document.currentScript.parentElement.classList.add('is-enhanced')",
+        }}
+      />
       <button
         type="button"
         className="story-map-skip"
