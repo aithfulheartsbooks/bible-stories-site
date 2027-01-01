@@ -1691,10 +1691,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     initialTileCoverRef.current = paintedBoundsCoverViewport(map);
     map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, map.getZoom()));
     map.options.zoomAnimation = !prefersReducedMotion();
-    window.requestAnimationFrame(() => {
-      if (!mapRef.current) return;
-      placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
-    });
   }, [pinStops]);
 
   const revealStop = useCallback((stop: StoryMapStop) => {
@@ -1857,11 +1853,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         if (!mapRef.current) return;
         mapRef.current.invalidateSize();
         placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
-        window.requestAnimationFrame(() => {
-          if (!mapRef.current) return;
-          mapRef.current.invalidateSize();
-          placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
-        });
       });
     }
     const slot = document.querySelector<HTMLElement>(`[data-scene-slot="${activeStop.id}"]`);
@@ -1996,10 +1987,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       };
       placeStoryPins(map, pinStops, markersRef.current, leaflet);
       map.on("zoomend moveend", replacePins);
-      window.requestAnimationFrame(() => {
-        replacePins();
-      });
-
       mapRef.current = map;
       (map.getContainer() as HTMLElement & { storyMap?: LeafletMap }).storyMap = map;
       setMapReady(true);
@@ -2266,10 +2253,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     window.requestAnimationFrame(() => {
       if (!mapRef.current) return;
       placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
-      window.requestAnimationFrame(() => {
-        if (!mapRef.current) return;
-        placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
-      });
     });
   };
 
