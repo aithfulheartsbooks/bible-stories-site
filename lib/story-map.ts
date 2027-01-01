@@ -18,8 +18,12 @@ export const STORY_MAP_BOUNDS = BOUNDS;
 export { STORY_MAP_PIN_STOPS, STORY_MAP_START_STOP };
 export {
   STORY_MAP_CLUSTER_ANCHOR_PX,
+  STORY_MAP_PIN_LEADER_PX,
+  STORY_MAP_PIN_NUDGE_PX,
   STORY_MAP_REGIONS,
   storyMapClusterName,
+  storyMapClusterRegions,
+  storyMapMajorityRegion,
   storyMapRegion,
   storyMapRegionId,
   storyMapStopCanCluster,

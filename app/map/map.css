@@ -1025,9 +1025,10 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     grid-row: 2 / -1;
     min-height: 0;
     flex-direction: column;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 0.35rem;
-    padding: 16.6rem 0.65rem 0.45rem;
+    padding: 7.5rem 0.65rem 0.45rem;
+    overflow: hidden;
     background: #f7efdd;
   }
 
@@ -1036,7 +1037,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     flex: 1 1 auto;
     min-height: 0;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 0.45rem;
   }
 
@@ -1049,6 +1050,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 
   .story-map-chips {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 0.35rem;
     overflow-y: auto;
@@ -1113,10 +1115,13 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-tools {
-    top: 3.4rem;
+    top: 3.15rem;
     left: calc(100% + 0.55rem);
     right: auto;
-    width: max-content;
+    width: min(18rem, calc(100vw - 100% - 1.1rem));
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
   }
 
   .story-map-tool-place {
@@ -1139,7 +1144,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-fit {
     left: calc(100% + 0.55rem);
     right: auto;
-    top: 13.6rem;
+    top: 6.55rem;
     bottom: auto;
     white-space: nowrap;
   }
@@ -1176,7 +1181,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-tools {
-    top: 3.4rem;
+    top: 3.15rem;
     left: calc(100% + 0.55rem);
     right: auto;
     bottom: auto;
@@ -1184,7 +1189,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 
   .story-map-fit {
     left: calc(100% + 0.55rem);
-    top: 13.6rem;
+    top: 6.55rem;
     bottom: auto;
     white-space: nowrap;
   }

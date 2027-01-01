@@ -151,8 +151,16 @@ try {
           const cy = (rect.top + rect.bottom) / 2 - mapBox.top;
           anchorDrift = Math.hypot(cx - visibleAnchor.x, cy - visibleAnchor.y);
         }
+        let pinDrift = null;
+        if (!pin.classList.contains("story-map-cluster") && pin.dataset.slug !== "esther-the-brave-queen" && map && mapBox && pin.dataset.lat && pin.dataset.lng) {
+          const truth = map.latLngToContainerPoint([Number(pin.dataset.lat), Number(pin.dataset.lng)]);
+          const cx = (rect.left + rect.right) / 2 - mapBox.left;
+          const cy = (rect.top + rect.bottom) / 2 - mapBox.top;
+          pinDrift = Math.hypot(cx - truth.x, cy - truth.y);
+        }
         return {
           slug: pin.dataset.slug || pin.getAttribute("aria-label") || "cluster",
+          pinDrift,
           cluster: pin.classList.contains("story-map-cluster"),
           count: pin.classList.contains("story-map-cluster")
             ? Number((pin.getAttribute("aria-label") || "0").split(" ")[0])
@@ -171,6 +179,18 @@ try {
       const pinRegions = Object.fromEntries(
         [...document.querySelectorAll(".story-map-pin")].map((pin) => [pin.dataset.slug, pin.dataset.region || ""]),
       );
+      const dock = document.querySelector(".story-map-dock");
+      const dockShown = dock && getComputedStyle(dock).display !== "none";
+      const chips = [...document.querySelectorAll(".story-map-chip")].flatMap((chip) => {
+        const rect = chip.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return [];
+        const fullyVisible =
+          rect.top >= 0 &&
+          rect.left >= 0 &&
+          rect.bottom <= window.innerHeight &&
+          rect.right <= window.innerWidth;
+        return [{ fullyVisible }];
+      });
       const controls = [...document.querySelectorAll(".story-map-title-card, .story-map-home, .story-map-hint, .story-map-fit, .story-map-tool, .story-map-credits-map, .story-map-credits-dock, .story-map-chip, .story-map-dock-lead")].flatMap((node) => {
         const style = getComputedStyle(node);
         if (style.display === "none" || style.visibility === "hidden") return [];
@@ -183,6 +203,8 @@ try {
         pins,
         pinRegions,
         controls,
+        dockShown,
+        visibleChips: chips.filter((chip) => chip.fullyVisible).length,
         scrollHeight: document.documentElement.scrollHeight,
         scrollWidth: document.documentElement.scrollWidth,
       };
@@ -273,8 +295,11 @@ try {
         failures.push(`${viewport.name} default: cluster name "${pin.label}" is not readable`);
       }
       const memberRegions = new Set(pin.members.map((slug) => opening.pinRegions[slug]).filter(Boolean));
-      if (memberRegions.size !== 1 || (pin.region && !memberRegions.has(pin.region))) {
+      if (memberRegions.size === 0 || (pin.region && [...memberRegions].some((region) => !pin.region.split("+").includes(region)))) {
         failures.push(`${viewport.name} default: ${pin.label} mixes regions ${[...memberRegions].join(", ")}`);
+      }
+      if (memberRegions.size > 1 && !/&/.test(pin.label)) {
+        failures.push(`${viewport.name} default: mixed cluster "${pin.label}" does not name both regions`);
       }
       if (pin.anchorDrift == null) {
         failures.push(`${viewport.name} default: ${pin.label} is missing a region anchor`);
@@ -287,6 +312,17 @@ try {
     }
     if (!opening.pins.some((pin) => pin.slug === "esther-the-brave-queen")) {
       failures.push(`${viewport.name} default: Esther signpost is missing`);
+    }
+    for (const pin of opening.pins) {
+      if (pin.cluster || pin.slug === "esther-the-brave-queen") continue;
+      if (pin.pinDrift == null) {
+        failures.push(`${viewport.name} default: ${pin.slug} is missing its true position`);
+      } else if (pin.pinDrift > 24) {
+        failures.push(`${viewport.name} default: ${pin.slug} is ${Math.round(pin.pinDrift)}px from its true position`);
+      }
+    }
+    if (opening.dockShown && opening.visibleChips < 3) {
+      failures.push(`${viewport.name} default: only ${opening.visibleChips} chips are fully visible`);
     }
     const noahVisible = opening.pins.some((pin) => pin.slug === "noah-and-gods-big-promise");
     const clusterMembers = await page.locator(".story-map-cluster").evaluateAll((nodes) =>
@@ -346,7 +382,7 @@ try {
       for (const pin of expanded.pins) {
         if (!pin.cluster) continue;
         const memberRegions = new Set(pin.members.map((slug) => expanded.pinRegions[slug]).filter(Boolean));
-        if (memberRegions.size !== 1 || (pin.region && !memberRegions.has(pin.region))) {
+        if (memberRegions.size === 0 || (pin.region && [...memberRegions].some((region) => !pin.region.split("+").includes(region)))) {
           failures.push(`${viewport.name} expanded: ${pin.label} mixes regions ${[...memberRegions].join(", ")}`);
         }
       }
