@@ -496,6 +496,10 @@ try {
         const story = document.querySelector(".story-map-card .story-map-story");
         const place = document.querySelector(".story-map-card .story-map-place");
         const toggle = document.querySelector(".story-map-tool-place");
+        const scroll = document.querySelector(".story-map-card .story-map-card-scroll");
+        const bookLink = document.querySelector(".story-map-card .story-map-primary");
+        const scrollBox = scroll?.getBoundingClientRect();
+        const bookBox = bookLink?.getBoundingClientRect();
         return {
           cardOpen: Boolean(document.querySelector(".story-map-page.is-card-open")),
           satellite: Boolean(document.querySelector(".story-map-page.is-satellite")),
@@ -504,6 +508,7 @@ try {
           storyFont: story ? parseFloat(getComputedStyle(story).fontSize) : null,
           placeFont: place ? parseFloat(getComputedStyle(place).fontSize) : null,
           cardScrollable: card ? card.scrollHeight > card.clientHeight + 1 || getComputedStyle(card).overflowY === "auto" || Boolean(card.querySelector(".story-map-card-scroll")) : null,
+          storyEndsAboveBook: scrollBox && bookBox ? scrollBox.bottom <= bookBox.top - 6 : null,
           controls,
         };
       });
@@ -548,6 +553,9 @@ try {
         }
         if (!state.controls.some((control) => control.name === "Next/previous")) {
           failures.push(`${label}: next/previous story buttons are not visible`);
+        }
+        if (state.storyEndsAboveBook === false) {
+          failures.push(`${label}: story text runs under the book button`);
         }
       }
       if (!state.cardOpen && !state.controls.some((control) => control.name === "chip" || control.name === "pin" || control.name === "cluster")) {
