@@ -102,19 +102,20 @@ function measureChromeRects(map: LeafletMap) {
     ".story-map-fit",
     ".story-map-tool",
     ".story-map-credits-map",
+    ".story-map-card",
   ];
   return selectors.flatMap((selector) =>
     [...document.querySelectorAll(selector)].flatMap((node) => {
       const rect = node.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) return [];
-      return [
-        {
-          left: rect.left - mapBox.left,
-          top: rect.top - mapBox.top,
-          right: rect.right - mapBox.left,
-          bottom: rect.bottom - mapBox.top,
-        },
-      ];
+      const box = {
+        left: rect.left - mapBox.left,
+        top: rect.top - mapBox.top,
+        right: rect.right - mapBox.left,
+        bottom: rect.bottom - mapBox.top,
+      };
+      if (box.right < 0 || box.bottom < 0 || box.left > mapBox.width || box.top > mapBox.height) return [];
+      return [box];
     }),
   );
 }
@@ -437,18 +438,29 @@ function nudgeAnchorIntoView(
 function avoidChrome(stop: StoryMapStop, x: number, y: number, map: LeafletMap, pinSize = STORY_MAP_PIN_SIZE) {
   const size = map.getSize();
   let next = nudgeAnchorIntoView(stop, x, y, size, pinSize);
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     const box = pinBoxAt(stop, next.x, next.y, pinSize);
     const hit = chromeRects(map).find(
       (chrome) => box.left < chrome.right + 4 && box.right > chrome.left - 4 && box.top < chrome.bottom + 4 && box.bottom > chrome.top - 4,
     );
     if (!hit) return next;
-    const down = hit.bottom + 4 + pinAnchor(stop, pinSize).anchorY;
-    const right = hit.right + 4 + pinAnchor(stop, pinSize).anchorX;
-    if (down <= size.y - pinAnchor(stop, pinSize).anchorY - 4) next = nudgeAnchorIntoView(stop, next.x, down, size, pinSize);
-    else next = nudgeAnchorIntoView(stop, right, next.y, size, pinSize);
+    const anchor = pinAnchor(stop, pinSize);
+    const down = hit.bottom + 6 + anchor.anchorY;
+    const right = hit.right + 6 + anchor.anchorX;
+    const left = hit.left - 6 - (anchor.width - anchor.anchorX);
+    const up = hit.top - 6 - (anchor.height - anchor.anchorY);
+    if (right <= size.x - (anchor.width - anchor.anchorX) - 4) next = nudgeAnchorIntoView(stop, right, next.y, size, pinSize);
+    else if (down <= size.y - (anchor.height - anchor.anchorY) - 4) next = nudgeAnchorIntoView(stop, next.x, down, size, pinSize);
+    else if (left >= anchor.anchorX + 4) next = nudgeAnchorIntoView(stop, left, next.y, size, pinSize);
+    else next = nudgeAnchorIntoView(stop, next.x, up, size, pinSize);
   }
   return next;
+}
+
+function boxHitsChrome(box: PinBox, map: LeafletMap) {
+  return chromeRects(map).some(
+    (chrome) => box.left < chrome.right + 4 && box.right > chrome.left - 4 && box.top < chrome.bottom + 4 && box.bottom > chrome.top - 4,
+  );
 }
 
 function truePinPoint(map: LeafletMap, stop: StoryMapStop) {
@@ -540,12 +552,6 @@ function spiderfyLayout(
 function clusterBoxAt(x: number, y: number): PinBox {
   const half = clusterSizePx() / 2;
   return { left: x - half, top: y - half, right: x + half, bottom: y + half };
-}
-
-function boxHitsChrome(box: PinBox, map: LeafletMap) {
-  return chromeRects(map).some(
-    (chrome) => box.left < chrome.right + 4 && box.right > chrome.left - 4 && box.top < chrome.bottom + 4 && box.bottom > chrome.top - 4,
-  );
 }
 
 function spiderfyFreeLayout(
@@ -895,16 +901,18 @@ function placeStoryPins(
       record.groups.find((group) => group.marker === marker)?.anchor ?? null;
     const clampCluster = (marker: LeafletMarker, x: number, y: number) => {
       if (!atOpening) return { x, y };
+      if (boxHitsChrome(clusterBoxAt(x, y), map)) return { x, y };
       const anchor = anchorFor(marker);
       if (!anchor) return { x, y };
       const dx = x - anchor.x;
       const dy = y - anchor.y;
       const drift = Math.hypot(dx, dy);
       if (drift <= 56) return { x, y };
-      return {
+      const clamped = {
         x: anchor.x + (dx / drift) * 56,
         y: anchor.y + (dy / drift) * 56,
       };
+      return boxHitsChrome(clusterBoxAt(clamped.x, clamped.y), map) ? { x, y } : clamped;
     };
     if (!atOpening) {
       for (const group of record.groups) {
@@ -950,9 +958,13 @@ function placeStoryPins(
             nextY += (dy / dist) * 12;
           }
           const nudged = avoidChrome(mover.stop, nextX, nextY, map, mover.pinSize);
-          const placed = mover.cluster
+          const capped = mover.cluster
             ? clampCluster(mover.marker, nudged.x, nudged.y)
             : capPinNudge(map, mover.stop, nudged.x, nudged.y);
+          const cappedBox = mover.cluster
+            ? clusterBoxAt(capped.x, capped.y)
+            : pinBoxAt(mover.stop, capped.x, capped.y, mover.pinSize);
+          const placed = boxHitsChrome(cappedBox, map) ? nudged : capped;
           mover.x = placed.x;
           mover.y = placed.y;
           mover.marker.setLatLng(map.containerPointToLatLng([mover.x, mover.y]));
@@ -1472,6 +1484,138 @@ function placeStoryPins(
       box.left >= -1 && box.top >= -1 && box.right <= size.x + 1 && box.bottom <= size.y + 1;
     if (!insideMap) setMarkerShown(marker, false);
   }
+
+  cachedChrome = { map, rects: measureChromeRects(map) };
+  const visibleTargets = () => [
+    ...stops.flatMap((stop) => {
+      const marker = markers.get(stop.slug);
+      const wrap = marker?.getElement();
+      if (!marker || !wrap || wrap.style.opacity === "0") return [];
+      const point = map.latLngToContainerPoint(marker.getLatLng());
+      return [{
+        stop,
+        marker,
+        x: point.x,
+        y: point.y,
+        cluster: false,
+        pinSize: markerPinSize(marker, stop),
+      }];
+    }),
+    ...record.markers.map((marker) => {
+      const point = map.latLngToContainerPoint(marker.getLatLng());
+      return {
+        stop: { displayLon: undefined } as StoryMapStop,
+        marker,
+        x: point.x,
+        y: point.y,
+        cluster: true,
+        pinSize: clusterSizePx(),
+      };
+    }),
+  ];
+  const targetBox = (target: ReturnType<typeof visibleTargets>[number]) =>
+    target.cluster ? clusterBoxAt(target.x, target.y) : pinBoxAt(target.stop, target.x, target.y, target.pinSize);
+
+  for (let pass = 0; pass < 16; pass += 1) {
+    const targets = visibleTargets();
+    let moved = false;
+    for (const target of targets) {
+      const current = targetBox(target);
+      const others = targets.filter((item) => item.marker !== target.marker).map((item) => targetBox(item));
+      const clear =
+        !boxHitsChrome(current, map) &&
+        current.left >= 2 &&
+        current.top >= 2 &&
+        current.right <= size.x - 2 &&
+        current.bottom <= size.y - 2 &&
+        !others.some((other) => boxesOverlap(current, other, 4));
+      if (clear) continue;
+      const cleared = avoidChrome(target.stop, target.x, target.y, map, target.pinSize);
+      const candidates = [cleared];
+      for (let radius = 8; radius <= 96; radius += 8) {
+        for (const [dx, dy] of [
+          [radius, 0], [-radius, 0], [0, radius], [0, -radius],
+          [radius, radius], [-radius, radius], [radius, -radius], [-radius, -radius],
+        ]) {
+          candidates.push({ x: target.x + dx, y: target.y + dy });
+        }
+      }
+      const step = Math.max(12, Math.round(target.pinSize / 2));
+      for (let y = target.pinSize / 2 + 4; y <= size.y - target.pinSize / 2 - 4; y += step) {
+        for (let x = target.pinSize / 2 + 4; x <= size.x - target.pinSize / 2 - 4; x += step) {
+          candidates.push({ x, y });
+        }
+      }
+      candidates.sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
+      let chosen: { x: number; y: number } | null = null;
+      for (const candidate of candidates) {
+        const nudged = nudgeAnchorIntoView(target.stop, candidate.x, candidate.y, size, target.pinSize);
+        const box = target.cluster
+          ? clusterBoxAt(nudged.x, nudged.y)
+          : pinBoxAt(target.stop, nudged.x, nudged.y, target.pinSize);
+        if (boxHitsChrome(box, map)) continue;
+        if (box.left < 2 || box.top < 2 || box.right > size.x - 2 || box.bottom > size.y - 2) continue;
+        if (others.some((other) => boxesOverlap(box, other, 4))) continue;
+        chosen = nudged;
+        break;
+      }
+      if (!chosen) continue;
+      target.marker.setLatLng(map.containerPointToLatLng([chosen.x, chosen.y]));
+      moved = true;
+    }
+    if (!moved) break;
+  }
+
+  const stacked = () => {
+    const targets = visibleTargets();
+    for (let i = 0; i < targets.length; i += 1) {
+      for (let j = i + 1; j < targets.length; j += 1) {
+        if (boxesOverlap(targetBox(targets[i]), targetBox(targets[j]), 2)) return true;
+      }
+      if (boxHitsChrome(targetBox(targets[i]), map)) return true;
+    }
+    return false;
+  };
+  if (stacked()) {
+    const targets = visibleTargets().sort((a, b) => a.y - b.y || a.x - b.x);
+    const placed: PinBox[] = [];
+    for (const target of targets) {
+      const current = targetBox(target);
+      const clear =
+        !boxHitsChrome(current, map) &&
+        current.top >= 2 &&
+        current.left >= 2 &&
+        current.right <= size.x - 2 &&
+        current.bottom <= size.y - 2 &&
+        !placed.some((other) => boxesOverlap(current, other, 4));
+      if (clear) {
+        placed.push(current);
+        continue;
+      }
+      let chosen: { x: number; y: number } | null = null;
+      const step = Math.max(10, Math.round(target.pinSize / 2));
+      const slots: Array<{ x: number; y: number }> = [];
+      for (let y = target.pinSize / 2 + 4; y <= size.y - target.pinSize / 2 - 4; y += step) {
+        for (let x = (target.stop.displayLon != null ? 188 : target.pinSize / 2 + 4); x <= size.x - 8; x += step) {
+          slots.push({ x, y });
+        }
+      }
+      slots.sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
+      for (const slot of slots) {
+        const box = target.cluster
+          ? clusterBoxAt(slot.x, slot.y)
+          : pinBoxAt(target.stop, slot.x, slot.y, target.pinSize);
+        if (boxHitsChrome(box, map)) continue;
+        if (box.left < 2 || box.top < 2 || box.right > size.x - 2 || box.bottom > size.y - 2) continue;
+        if (placed.some((other) => boxesOverlap(box, other, 4))) continue;
+        chosen = slot;
+        placed.push(box);
+        break;
+      }
+      if (chosen) target.marker.setLatLng(map.containerPointToLatLng([chosen.x, chosen.y]));
+      else placed.push(current);
+    }
+  }
   cachedChrome = null;
 }
 
@@ -1497,8 +1641,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const [enhanced, setEnhanced] = useState(false);
   const [activeSlug, setActiveSlug] = useState<StoryMapBookSlug | null>(null);
   const [satelliteOn, setSatelliteOn] = useState(false);
+  const [satelliteLoading, setSatelliteLoading] = useState(false);
   const satelliteOnRef = useRef(false);
   satelliteOnRef.current = satelliteOn;
+  const satelliteLoadTimerRef = useRef<number | null>(null);
 
   const activeStop = activeSlug ? stops.find((stop) => stop.slug === activeSlug) ?? null : null;
   activeStopRef.current = activeStop;
@@ -1620,6 +1766,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       window.setTimeout(() => {
         if (!mapRef.current) return;
         revealStop(stop);
+        placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
       }, delay);
     },
     [revealStop],
@@ -1646,6 +1793,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     window.requestAnimationFrame(() => {
       const map = mapRef.current;
       const leaflet = leafletRef.current;
+      map?.invalidateSize();
       if (map && leaflet && !satelliteOnRef.current) {
         map.setMaxBounds(leaflet.latLngBounds(
           [STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.west],
@@ -1689,7 +1837,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     setToolbarHost(document.querySelector<HTMLElement>(`[data-stop-toolbar="${activeStop.id}"]`));
     setNavHost(document.querySelector<HTMLElement>(`[data-stop-nav="${activeStop.id}"]`));
     const map = mapRef.current;
-    if (map) placeStoryPins(map, pinStops, markersRef.current, leafletRef.current);
+    if (map) {
+      map.invalidateSize();
+      placeStoryPins(map, pinStops, markersRef.current, leafletRef.current);
+    }
     const slot = document.querySelector<HTMLElement>(`[data-scene-slot="${activeStop.id}"]`);
     if (slot && !slot.querySelector("img")) {
       const picture = document.createElement("picture");
@@ -1949,6 +2100,66 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   }, [activeStop, revealStop]);
 
   useEffect(() => {
+    const page = document.querySelector<HTMLElement>(".story-map-page");
+    if (!page) return;
+    const syncCardTop = () => {
+      if (!activeStopRef.current || !isPortraitStack()) {
+        page.style.removeProperty("--story-map-card-top");
+        return;
+      }
+      const bottoms = [".story-map-fit", ".story-map-tool-place", ".story-map-place-status"].flatMap((selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return [];
+        const rect = node.getBoundingClientRect();
+        return rect.height > 0 ? [rect.bottom] : [];
+      });
+      if (bottoms.length === 0) return;
+      page.style.setProperty("--story-map-card-top", `${Math.ceil(Math.max(...bottoms) + 8)}px`);
+    };
+    syncCardTop();
+    const frame = window.requestAnimationFrame(syncCardTop);
+    window.addEventListener("resize", syncCardTop);
+    window.addEventListener("orientationchange", syncCardTop);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", syncCardTop);
+      window.removeEventListener("orientationchange", syncCardTop);
+    };
+  }, [activeStop, mapReady, satelliteLoading, satelliteOn]);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!activeStop || !card) return;
+    let startY = 0;
+    let startX = 0;
+    let tracking = false;
+    const onStart = (event: TouchEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".story-map-card-handle, .story-map-card-head")) return;
+      const scroll = card.querySelector(".story-map-card-scroll");
+      if (scroll && scroll.scrollTop > 0) return;
+      startY = event.touches[0]?.clientY ?? 0;
+      startX = event.touches[0]?.clientX ?? 0;
+      tracking = true;
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const dy = touch.clientY - startY;
+      const dx = touch.clientX - startX;
+      if (dy > 56 && Math.abs(dy) > Math.abs(dx) * 1.2) closeStop();
+    };
+    card.addEventListener("touchstart", onStart, { passive: true });
+    card.addEventListener("touchend", onEnd);
+    return () => {
+      card.removeEventListener("touchstart", onStart);
+      card.removeEventListener("touchend", onEnd);
+    };
+  }, [activeStop, closeStop, toolbarHost]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && activeSlug) {
         event.preventDefault();
@@ -1975,6 +2186,14 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [activeSlug, closeStop, openStop]);
 
+  const finishSatelliteLoad = () => {
+    if (satelliteLoadTimerRef.current != null) {
+      window.clearTimeout(satelliteLoadTimerRef.current);
+      satelliteLoadTimerRef.current = null;
+    }
+    setSatelliteLoading(false);
+  };
+
   const toggleSatellite = () => {
     const map = mapRef.current;
     const leaflet = leafletRef.current;
@@ -1992,12 +2211,27 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
           keepBuffer: 2,
         });
       }
+      setSatelliteLoading(true);
+      satelliteRef.current.off("load");
+      satelliteRef.current.off("tileerror");
+      satelliteRef.current.on("load", finishSatelliteLoad);
+      satelliteRef.current.on("tileerror", finishSatelliteLoad);
+      if (satelliteLoadTimerRef.current != null) window.clearTimeout(satelliteLoadTimerRef.current);
+      satelliteLoadTimerRef.current = window.setTimeout(finishSatelliteLoad, 8000);
       satelliteRef.current.addTo(map);
       illustratedRef.current?.remove();
+      satelliteRef.current.on("load", () => {
+        if (!mapRef.current || !satelliteOnRef.current) return;
+        map.invalidateSize();
+        panTilesToCoverViewport(map, pinStops);
+      });
       if (stop?.pin && stop.displayLon != null) {
         map.setView(storyMapTrueLatLng(stop), Math.max(map.getZoom(), 8), { animate: !prefersReducedMotion() });
       }
     } else {
+      satelliteRef.current?.off("load");
+      satelliteRef.current?.off("tileerror");
+      finishSatelliteLoad();
       satelliteRef.current?.remove();
       illustratedRef.current?.addTo(map);
       map.setMaxZoom(STORY_MAP_TILES.maxZoom);
@@ -2015,6 +2249,14 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     }
     setSatelliteOn(next);
     trackMapRealPlaceToggle(window, { state: next ? "on" : "off" });
+    window.requestAnimationFrame(() => {
+      if (!mapRef.current) return;
+      placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
+      window.requestAnimationFrame(() => {
+        if (!mapRef.current) return;
+        placeStoryPins(mapRef.current, pinStops, markersRef.current, leafletRef.current);
+      });
+    });
   };
 
   const zoomBy = (delta: number) => {
@@ -2024,7 +2266,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}`}>
+    <div
+      className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}${satelliteLoading ? " is-place-loading" : ""}`}
+      style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}
+    >
       <script
         dangerouslySetInnerHTML={{
           __html: "document.currentScript&&document.currentScript.parentElement&&document.currentScript.parentElement.classList.add('is-enhanced')",
@@ -2077,10 +2322,16 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
             type="button"
             className="story-map-tool story-map-tool-place"
             aria-pressed={satelliteOn}
+            aria-busy={satelliteLoading || undefined}
             onClick={toggleSatellite}
           >
-            {satelliteOn ? "Story map" : "See the real place"}
+            {satelliteLoading ? "Loading map…" : satelliteOn ? "See the painted map" : "See the real place"}
           </button>
+          {satelliteLoading ? (
+            <p className="story-map-place-status" role="status">
+              Loading the real place…
+            </p>
+          ) : null}
         </div>
 
         {activeStop && toolbarHost
@@ -2111,6 +2362,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         <button type="button" className="story-map-fit" onClick={fitStoryBounds}>
           See the whole map
         </button>
+
+        {satelliteOn ? (
+          <p className="story-map-place-credit">{STORY_MAP_ATTRIBUTION.eox}</p>
+        ) : null}
 
         <div className="story-map-credits story-map-credits-map">
           {satelliteOn ? <p>{STORY_MAP_ATTRIBUTION.eox}</p> : null}
