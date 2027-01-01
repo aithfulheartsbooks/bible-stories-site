@@ -76,6 +76,8 @@ export default function LookAroundOverlay({
           className="story-map-look-around-frame"
           title={`Street View: ${view.label}`}
           src={src}
+          width="100%"
+          height="100%"
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; gyroscope; fullscreen"
