@@ -9,10 +9,17 @@ export const SONGS_BOOK_CLICK_EVENT = "songs_book_click";
 export const SONG_PLAY_EVENT = "song_play";
 export const HOME_MORE_CLICK_EVENT = "home_more_click";
 export const HOME_MORE_LINK_ATTR = "data-home-more-click";
+export const CHURCHES_MORE_CLICK_EVENT = "churches_more_click";
+export const CHURCHES_MORE_LINK_ATTR = "data-churches-more-click";
 /** Must match the all-books anchor in lib/songs.ts. A test locks the two together. */
 export const SONGS_ALL_BOOKS_LABEL = "Read all the Bible stories";
 
-const BEACON_CLICK_EVENTS = [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT, HOME_MORE_CLICK_EVENT];
+const BEACON_CLICK_EVENTS = [
+  AMAZON_CLICK_EVENT,
+  SONGS_BOOK_CLICK_EVENT,
+  HOME_MORE_CLICK_EVENT,
+  CHURCHES_MORE_CLICK_EVENT,
+];
 
 const PRODUCTION_HOSTS = ["www.faithfulheartsbooks.com", "faithfulheartsbooks.com"];
 
@@ -138,20 +145,20 @@ type SongClickAnchor = {
   } | null;
 };
 
-/** Params for a /songs click that opens a book, or the all-stories link. Null for every other click. */
-type HomeMoreAnchor = {
+type MoreLinkAnchor = {
   href: string;
   getAttribute?: (name: string) => string | null;
 };
 
-/** Homepage "More about this book" click. Null for every other link, including the card cover. */
-export function homeMoreClickFromAnchor(
+function moreClickFromAnchor(
   pathname: string,
-  link: HomeMoreAnchor,
+  expectedPath: string,
+  attr: string,
+  link: MoreLinkAnchor,
 ): { book_slug: string } | null {
-  if (pathname !== "/") return null;
+  if (pathname !== expectedPath) return null;
   if (typeof link.getAttribute !== "function") return null;
-  if (link.getAttribute(HOME_MORE_LINK_ATTR) == null) return null;
+  if (link.getAttribute(attr) == null) return null;
   try {
     const path = new URL(link.href, "https://www.faithfulheartsbooks.com").pathname;
     const match = path.match(/^\/book\/([^/]+)\/?$/);
@@ -162,6 +169,23 @@ export function homeMoreClickFromAnchor(
   }
 }
 
+/** Homepage "More about this book" click. Null for every other link, including the card cover. */
+export function homeMoreClickFromAnchor(
+  pathname: string,
+  link: MoreLinkAnchor,
+): { book_slug: string } | null {
+  return moreClickFromAnchor(pathname, "/", HOME_MORE_LINK_ATTR, link);
+}
+
+/** Churches kit "More about this book" click. Null for every other link, including the card cover. */
+export function churchesMoreClickFromAnchor(
+  pathname: string,
+  link: MoreLinkAnchor,
+): { book_slug: string } | null {
+  return moreClickFromAnchor(pathname, "/churches", CHURCHES_MORE_LINK_ATTR, link);
+}
+
+/** Params for a /songs click that opens a book, or the all-stories link. Null for every other click. */
 export function songsBookClickFromAnchor(pathname: string, link: SongClickAnchor): SongsBookClick | null {
   if (pathname !== "/songs") return null;
   const label = (link.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -257,9 +281,19 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
     }
 
     const homeMore = homeMoreClickFromAnchor(win.location.pathname, anchor);
-    if (!homeMore) return;
-    win.gtag("event", HOME_MORE_CLICK_EVENT, {
-      book_slug: homeMore.book_slug,
+    if (homeMore) {
+      win.gtag("event", HOME_MORE_CLICK_EVENT, {
+        book_slug: homeMore.book_slug,
+        transport_type: "beacon",
+      });
+      flushAnalytics(win);
+      return;
+    }
+
+    const churchesMore = churchesMoreClickFromAnchor(win.location.pathname, anchor);
+    if (!churchesMore) return;
+    win.gtag("event", CHURCHES_MORE_CLICK_EVENT, {
+      book_slug: churchesMore.book_slug,
       transport_type: "beacon",
     });
     flushAnalytics(win);

@@ -51,7 +51,7 @@ export default function ChurchesClient() {
       {kit.length > 0 ? (
         <div className="mt-8 grid gap-5 sm:grid-cols-3">
           {kit.map((book, index) => (
-            <BookCard key={book.slug} book={book} index={index} />
+            <BookCard key={book.slug} book={book} index={index} moreLinkSurface="churches" />
           ))}
         </div>
       ) : (
