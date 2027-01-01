@@ -159,6 +159,9 @@ test("the page mounts the shared boot on every route, including /play", () => {
   assert.match(moduleSource, /CHURCHES_MORE_CLICK_EVENT/);
   assert.match(moduleSource, /MAP_BOOK_CLICK_EVENT/);
   assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
+  assert.match(moduleSource, /function sendAnalyticsEvent\(/);
+  assert.match(moduleSource, /function sendGtagEvent\(/);
+  assert.doesNotMatch(moduleSource, /export function track(?:MapView|MapPinOpen|MapRealPlaceToggle|SongPlay|RoutePageView)[\s\S]*?!win\.__fhAnalyticsBooted/);
   assert.equal(moduleSource.match(/addEventListener\("click"/g)?.length, 1);
   assert.match(moduleSource, /addEventListener\("click", \(event\) => \{[\s\S]*\}, true\);/);
   const songsPage = fs.readFileSync(path.join(process.cwd(), "app/songs/page.tsx"), "utf8");
@@ -534,6 +537,49 @@ test("gtag click collects stay on fetch with keepalive and are flushed before na
   assert.equal(route[1], "page_view");
   assert.equal((route[2] as { page_location: string }).page_location, win.location.href);
   assert.equal(flushed.at(-1), "pagehide");
+});
+
+function mapViewEvents(win: AnalyticsWindow) {
+  return (win.dataLayer ?? [])
+    .map((entry) => Array.from(entry as ArrayLike<unknown>))
+    .filter((entry) => entry[0] === "event" && entry[1] === MAP_VIEW_EVENT);
+}
+
+test("trackMapView before bootAnalytics sends exactly one map_view after boot", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/map" });
+  trackMapView(page.win);
+  assert.equal(page.win.gtag, undefined);
+  assert.equal(mapViewEvents(page.win).length, 0);
+
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  assert.equal(mapViewEvents(page.win).length, 1);
+  const commands = page.win.dataLayer!.map((entry) => Array.from(entry as ArrayLike<unknown>));
+  const configAt = commands.findIndex((entry) => entry[0] === "config");
+  const viewAt = commands.findIndex((entry) => entry[0] === "event" && entry[1] === MAP_VIEW_EVENT);
+  assert.ok(configAt >= 0 && viewAt > configAt);
+
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  assert.equal(mapViewEvents(page.win).length, 1);
+});
+
+test("no analytics events are sent on non-production hosts", () => {
+  const local = fakeWindow({ hostname: "localhost", pathname: "/map" });
+  trackMapView(local.win);
+  trackMapPinOpen(local.win, { book_slug: "noah-and-gods-big-promise" });
+  assert.equal(bootAnalytics(local.win, { sendPageView: true }), false);
+  trackMapView(local.win);
+  assert.equal(local.win.gtag, undefined);
+  assert.equal(local.win.dataLayer, undefined);
+  assert.equal(mapViewEvents(local.win).length, 0);
+});
+
+test("a post-boot trackMapView call sends immediately", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/map" });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  const before = page.win.dataLayer!.length;
+  trackMapView(page.win);
+  assert.equal(page.win.dataLayer!.length, before + 1);
+  assert.equal(mapViewEvents(page.win).length, 1);
 });
 
 test("map events send typed params and book clicks flush before navigation", () => {

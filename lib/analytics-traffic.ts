@@ -71,7 +71,14 @@ export type AnalyticsWindow = Window & {
   __FH_ANALYTICS_HOST?: string;
   __fhAnalyticsBooted?: boolean;
   __fhAnalyticsPath?: string;
+  __fhAnalyticsQueue?: AnalyticsQueueItem[];
   PageTransitionEvent?: typeof PageTransitionEvent;
+};
+
+type AnalyticsQueueItem = {
+  name: string;
+  params: Record<string, unknown>;
+  flush: boolean;
 };
 
 type FetchHost = AnalyticsWindow & {
@@ -111,16 +118,59 @@ export function flushAnalytics(win: AnalyticsWindow): void {
   win.dispatchEvent(new Ctor("pagehide", { persisted: false }));
 }
 
+function analyticsHostAllowsQueue(win: AnalyticsWindow): boolean {
+  const hostname = resolveAnalyticsHost(win.location?.hostname || "", win.__FH_ANALYTICS_HOST);
+  return isProductionAnalyticsHost(hostname);
+}
+
+/** The only path that hands a tracked event to gtag. */
+function sendGtagEvent(win: AnalyticsWindow, name: string, params: Record<string, unknown>): void {
+  if (typeof win.gtag !== "function") return;
+  win.gtag("event", name, params);
+}
+
+/**
+ * Every track* call goes through here. Before boot, production events wait in a
+ * queue. Non-production hosts never boot, so those calls are discarded.
+ */
+function sendAnalyticsEvent(
+  win: AnalyticsWindow,
+  name: string,
+  params: Record<string, unknown> = {},
+  flush = false,
+): void {
+  if (win.__fhAnalyticsBooted) {
+    sendGtagEvent(win, name, params);
+    if (flush) flushAnalytics(win);
+    return;
+  }
+  if (!analyticsHostAllowsQueue(win)) return;
+  const queue = (win.__fhAnalyticsQueue = win.__fhAnalyticsQueue || []);
+  queue.push({ name, params, flush });
+}
+
+function flushAnalyticsQueue(win: AnalyticsWindow): void {
+  const queue = win.__fhAnalyticsQueue ?? [];
+  win.__fhAnalyticsQueue = [];
+  for (const item of queue) {
+    sendGtagEvent(win, item.name, item.params);
+    if (item.flush) flushAnalytics(win);
+  }
+}
+
 /** A client-side route change. The first page view is gtag config; later ones are not. */
 export function trackRoutePageView(win: AnalyticsWindow): void {
-  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
-  win.gtag("event", "page_view", {
-    page_title: win.document?.title || "",
-    page_location: win.location?.href || "",
-    page_path: `${win.location?.pathname || ""}${win.location?.search || ""}`,
-    send_to: GA_MEASUREMENT_ID,
-  });
-  flushAnalytics(win);
+  sendAnalyticsEvent(
+    win,
+    "page_view",
+    {
+      page_title: win.document?.title || "",
+      page_location: win.location?.href || "",
+      page_path: `${win.location?.pathname || ""}${win.location?.search || ""}`,
+      send_to: GA_MEASUREMENT_ID,
+    },
+    true,
+  );
 }
 
 export type SongPlayParams = {
@@ -130,16 +180,14 @@ export type SongPlayParams = {
 
 /** Queues song_play. No flush: playback stays on the page, and gtag sends the hit. */
 export function trackSongPlay(win: AnalyticsWindow, params: SongPlayParams): void {
-  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
-  win.gtag("event", SONG_PLAY_EVENT, {
+  sendAnalyticsEvent(win, SONG_PLAY_EVENT, {
     song_title: params.song_title,
     song_slug: params.song_slug,
   });
 }
 
 export function trackMapView(win: AnalyticsWindow): void {
-  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
-  win.gtag("event", MAP_VIEW_EVENT, {});
+  sendAnalyticsEvent(win, MAP_VIEW_EVENT, {});
 }
 
 export type MapPinOpenParams = {
@@ -147,8 +195,7 @@ export type MapPinOpenParams = {
 };
 
 export function trackMapPinOpen(win: AnalyticsWindow, params: MapPinOpenParams): void {
-  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
-  win.gtag("event", MAP_PIN_OPEN_EVENT, {
+  sendAnalyticsEvent(win, MAP_PIN_OPEN_EVENT, {
     book_slug: params.book_slug,
   });
 }
@@ -158,8 +205,7 @@ export type MapRealPlaceToggleParams = {
 };
 
 export function trackMapRealPlaceToggle(win: AnalyticsWindow, params: MapRealPlaceToggleParams): void {
-  if (!win.__fhAnalyticsBooted || typeof win.gtag !== "function") return;
-  win.gtag("event", MAP_REAL_PLACE_TOGGLE_EVENT, {
+  sendAnalyticsEvent(win, MAP_REAL_PLACE_TOGGLE_EVENT, {
     state: params.state,
   });
 }
@@ -256,7 +302,10 @@ export function songsBookClickFromAnchor(pathname: string, link: SongClickAnchor
 
 export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boolean }): boolean {
   const hostname = resolveAnalyticsHost(win.location.hostname, win.__FH_ANALYTICS_HOST);
-  if (!isProductionAnalyticsHost(hostname)) return false;
+  if (!isProductionAnalyticsHost(hostname)) {
+    win.__fhAnalyticsQueue = [];
+    return false;
+  }
   if (win.__fhAnalyticsBooted) return true;
   win.__fhAnalyticsBooted = true;
   keepClickCollectsAlive(win);
@@ -273,6 +322,7 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
   if (internal) gtag("set", { traffic_type: "internal" });
   if (options.sendPageView) gtag("config", GA_MEASUREMENT_ID);
   else gtag("config", GA_MEASUREMENT_ID, { send_page_view: false });
+  flushAnalyticsQueue(win);
 
   const script = win.document.createElement("script");
   script.async = true;
