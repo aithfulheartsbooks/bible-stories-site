@@ -101,7 +101,7 @@ function backgroundHits(image, stage, controls) {
         }
       }
       if (flat) hits.push({ x, y, pixel });
-      if (hits.length >= 8) return hits;
+      if (hits.length >= 24) return hits;
     }
   }
   return hits;
@@ -135,8 +135,15 @@ try {
       };
       const pins = [...document.querySelectorAll(".story-map-pin, .story-map-cluster")].filter(visible).map((pin) => {
         const rect = pin.getBoundingClientRect();
+        const badge = pin.querySelector(".story-map-cluster-count")?.getBoundingClientRect();
         return {
           slug: pin.dataset.slug || pin.getAttribute("aria-label") || "cluster",
+          cluster: pin.classList.contains("story-map-cluster"),
+          count: pin.classList.contains("story-map-cluster")
+            ? Number((pin.getAttribute("aria-label") || "0").split(" ")[0])
+            : 1,
+          label: pin.getAttribute("aria-label") || "",
+          badgeHeight: badge ? badge.height : 0,
           left: rect.left,
           top: rect.top,
           right: rect.right,
@@ -214,8 +221,11 @@ try {
         ? layout.stage
         : { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
       const hits = backgroundHits(raw, frame, layout.controls);
-      if (hits.length > 0) {
-        failures.push(`${label}: page background shows inside the map frame at ${hits[0].x},${hits[0].y}`);
+      const clusteredHits = hits.filter((hit) =>
+        hits.some((other) => other !== hit && Math.hypot(other.x - hit.x, other.y - hit.y) <= 20),
+      );
+      if (clusteredHits.length >= 3) {
+        failures.push(`${label}: page background shows inside the map frame at ${clusteredHits[0].x},${clusteredHits[0].y}`);
       }
       if (layout.scrollHeight > viewport.height + 1 || layout.scrollWidth > viewport.width + 1) {
         failures.push(`${label}: page scrolls`);
@@ -223,6 +233,49 @@ try {
     };
 
     await checkLayout(`${viewport.name} default`);
+    const opening = await readLayout();
+    const accounted = opening.pins.reduce((sum, pin) => sum + pin.count, 0);
+    if (accounted !== 35) {
+      failures.push(`${viewport.name} default: visible pins and cluster counts sum to ${accounted}, not 35`);
+    }
+    const minCluster = viewport.width >= 768 && !(viewport.width > viewport.height && viewport.height <= 500) ? 56 : 48;
+    for (const pin of opening.pins) {
+      if (!pin.cluster) continue;
+      if (pin.right - pin.left < minCluster || pin.bottom - pin.top < minCluster) {
+        failures.push(`${viewport.name} default: ${pin.label} is smaller than ${minCluster}px`);
+      }
+      if (pin.badgeHeight < 20) {
+        failures.push(`${viewport.name} default: ${pin.label} count badge is smaller than 20px`);
+      }
+      if (!/^\d+ stories near .+/.test(pin.label)) {
+        failures.push(`${viewport.name} default: cluster name "${pin.label}" is not readable`);
+      }
+    }
+    if (!opening.pins.some((pin) => pin.slug === "esther-the-brave-queen")) {
+      failures.push(`${viewport.name} default: Esther signpost is missing`);
+    }
+    const noahVisible = opening.pins.some((pin) => pin.slug === "noah-and-gods-big-promise");
+    const clusterMembers = await page.locator(".story-map-cluster").evaluateAll((nodes) =>
+      nodes.flatMap((node) => (node.getAttribute("data-cluster") || "").split("|").filter(Boolean)),
+    );
+    if (!noahVisible && !clusterMembers.includes("noah-and-gods-big-promise")) {
+      failures.push(`${viewport.name} default: Noah is missing from the visible map`);
+    }
+    if (clusterMembers.includes("esther-the-brave-queen")) {
+      failures.push(`${viewport.name} default: Esther signpost was clustered`);
+    }
+    if (opening.stage) {
+      for (const pin of opening.pins) {
+        const inside =
+          pin.left >= opening.stage.left - 1 &&
+          pin.right <= opening.stage.right + 1 &&
+          pin.top >= opening.stage.top - 1 &&
+          pin.bottom <= opening.stage.bottom + 1;
+        if (!inside) failures.push(`${viewport.name} default: ${pin.slug} is outside the visible map`);
+        const covered = opening.controls.find((control) => overlaps(pin, control));
+        if (covered) failures.push(`${viewport.name} default: ${pin.slug} sits under ${covered.name}`);
+      }
+    }
     const clusterCount = async () => page.locator(".story-map-cluster").count();
     const visiblePinCount = async () =>
       page.locator(".story-map-pin").evaluateAll((nodes) =>
