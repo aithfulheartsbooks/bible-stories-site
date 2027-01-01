@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
 import { sitePaths } from "@/lib/site-routes";
 import StoryMapClient from "./StoryMapClient";
@@ -18,6 +18,13 @@ export const metadata: Metadata = pageMetadata({
   description:
     "A kids' story map of Bible lands. Start with Creation, then visit 35 story stops and read the whole picture book.",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#F7EFDD",
+};
 
 export default function StoryMapPage() {
   return (

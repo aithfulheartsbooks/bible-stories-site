@@ -389,6 +389,257 @@ try {
     }
     await page.close();
   }
+
+  const touchViewports = viewports.filter((viewport) => viewport.width <= 768 || viewport.height <= 500);
+  for (const viewport of touchViewports) {
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/map`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForSelector(".story-map-page.is-map-ready .story-map-pin, .story-map-page.is-map-ready .story-map-cluster", {
+      timeout: 30000,
+    });
+    await page.waitForTimeout(700);
+
+    const readTouchState = () =>
+      page.evaluate(() => {
+        const shown = (node) => {
+          const style = getComputedStyle(node);
+          if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+          const wrap = node.closest(".story-map-pin-wrap, .story-map-cluster-wrap");
+          if (wrap) {
+            const wrapStyle = getComputedStyle(wrap);
+            if (wrapStyle.opacity === "0" || wrapStyle.pointerEvents === "none" || wrapStyle.visibility === "hidden") {
+              return false;
+            }
+          }
+          const rect = node.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) return false;
+          if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+            return false;
+          }
+          if (
+            (node.classList.contains("story-map-secondary") || node.classList.contains("story-map-primary") || node.classList.contains("story-map-close")) &&
+            (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth)
+          ) {
+            return false;
+          }
+          if (node.classList.contains("story-map-chip")) {
+            const dock = node.closest(".story-map-dock");
+            if (dock && getComputedStyle(dock).visibility === "hidden") return false;
+            if (rect.left < 0 || rect.right > window.innerWidth || rect.top < 0 || rect.bottom > window.innerHeight) {
+              return false;
+            }
+            if (dock) {
+              const dockBox = dock.getBoundingClientRect();
+              if (rect.top < dockBox.top - 1 || rect.bottom > dockBox.bottom + 1 || rect.left < dockBox.left - 1 || rect.right > dockBox.right + 1) {
+                return false;
+              }
+            }
+          }
+          return true;
+        };
+        const describe = (node, name) => {
+          const rect = node.getBoundingClientRect();
+          const cx = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
+          const cy = Math.min(window.innerHeight - 1, Math.max(0, rect.top + rect.height / 2));
+          const hit = document.elementFromPoint(cx, cy);
+          return {
+            name,
+            text: (node.innerText || node.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 70),
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            width: rect.width,
+            height: rect.height,
+            unobstructed: Boolean(hit && (hit === node || node.contains(hit))),
+            hit: hit ? String(hit.closest("button, a, .story-map-card")?.className || hit.className || hit.tagName).slice(0, 80) : "none",
+          };
+        };
+        const card = document.querySelector(".story-map-card");
+        const cardBox = card?.getBoundingClientRect();
+        const controls = [];
+        const add = (selector, name) => {
+          for (const node of document.querySelectorAll(selector)) {
+            if (!shown(node)) continue;
+            const item = describe(node, name);
+            if (
+              cardBox &&
+              (name === "pin" || name === "cluster") &&
+              item.left + item.width / 2 >= cardBox.left &&
+              item.left + item.width / 2 <= cardBox.right &&
+              item.top + item.height / 2 >= cardBox.top &&
+              item.top + item.height / 2 <= cardBox.bottom
+            ) {
+              continue;
+            }
+            controls.push(item);
+          }
+        };
+        add(".story-map-home", "Home");
+        add(".story-map-tool-zoom[aria-label='Zoom in']", "Zoom in");
+        add(".story-map-tool-zoom[aria-label='Zoom out']", "Zoom out");
+        add(".story-map-tool-place", "See the real place");
+        add(".story-map-fit", "See the whole map");
+        add(".story-map-close", "Close");
+        add(".story-map-navrow button:not([disabled])", "Next/previous");
+        add(".story-map-chip", "chip");
+        add(".story-map-pin", "pin");
+        add(".story-map-cluster", "cluster");
+        add(".story-map-card .story-map-primary", "book link");
+        add(".story-map-card a.story-map-secondary", "coloring page");
+        const story = document.querySelector(".story-map-card .story-map-story");
+        const place = document.querySelector(".story-map-card .story-map-place");
+        const toggle = document.querySelector(".story-map-tool-place");
+        return {
+          cardOpen: Boolean(document.querySelector(".story-map-page.is-card-open")),
+          satellite: Boolean(document.querySelector(".story-map-page.is-satellite")),
+          toggleText: toggle?.textContent?.trim() || "",
+          toggleBusy: toggle?.getAttribute("aria-busy"),
+          storyFont: story ? parseFloat(getComputedStyle(story).fontSize) : null,
+          placeFont: place ? parseFloat(getComputedStyle(place).fontSize) : null,
+          cardScrollable: card ? card.scrollHeight > card.clientHeight + 1 || getComputedStyle(card).overflowY === "auto" || Boolean(card.querySelector(".story-map-card-scroll")) : null,
+          controls,
+        };
+      });
+
+    const checkTouchControls = async (label) => {
+      const state = await readTouchState();
+      if (state.controls.length < 3) failures.push(`${label}: too few visible controls`);
+      for (const control of state.controls) {
+        if (control.width < 44 || control.height < 44) {
+          failures.push(`${label}: ${control.name} "${control.text}" is ${Math.round(control.width)}x${Math.round(control.height)}, smaller than 44px`);
+        }
+        if (!control.unobstructed) {
+          failures.push(`${label}: ${control.name} "${control.text}" is covered by ${control.hit}`);
+        }
+      }
+      for (let i = 0; i < state.controls.length; i += 1) {
+        for (let j = i + 1; j < state.controls.length; j += 1) {
+          const a = state.controls[i];
+          const b = state.controls[j];
+          if ((a.name === "chip" && b.name === "chip") || (a.name === "pin" && b.name === "pin") || (a.name === "cluster" && b.name === "cluster") || (a.name === "pin" && b.name === "cluster") || (a.name === "cluster" && b.name === "pin")) {
+            continue;
+          }
+          if (overlaps(a, b)) failures.push(`${label}: ${a.name} overlaps ${b.name}`);
+        }
+      }
+      if (state.cardOpen) {
+        if (state.storyFont != null && state.storyFont < 16) {
+          failures.push(`${label}: story text is ${state.storyFont}px, smaller than 16px`);
+        }
+        if (state.placeFont != null && state.placeFont < 16) {
+          failures.push(`${label}: place text is ${state.placeFont}px, smaller than 16px`);
+        }
+        const book = state.controls.find((control) => control.name === "book link");
+        const coloring = state.controls.find((control) => control.name === "coloring page");
+        if (!book) failures.push(`${label}: book link is not visible`);
+        if (!coloring) failures.push(`${label}: coloring-page button is not visible`);
+        if (!state.controls.some((control) => control.name === "See the real place")) {
+          failures.push(`${label}: See the real place is not visible`);
+        }
+        if (!state.controls.some((control) => control.name === "Close")) {
+          failures.push(`${label}: Close is not visible`);
+        }
+        if (!state.controls.some((control) => control.name === "Next/previous")) {
+          failures.push(`${label}: next/previous story buttons are not visible`);
+        }
+      }
+      if (!state.cardOpen && !state.controls.some((control) => control.name === "chip" || control.name === "pin" || control.name === "cluster")) {
+        failures.push(`${label}: no story chip, pin, or cluster is tappable`);
+      }
+      return state;
+    };
+
+    const tapControl = async (selector) => {
+      const handle = await page.locator(selector).elementHandles();
+      for (const node of handle) {
+        const box = await node.boundingBox();
+        if (!box || box.width < 1 || box.height < 1) continue;
+        const visible = await node.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const wrap = el.closest(".story-map-pin-wrap, .story-map-cluster-wrap");
+          if (style.display === "none" || style.visibility === "hidden") return false;
+          if (wrap && (getComputedStyle(wrap).opacity === "0" || getComputedStyle(wrap).pointerEvents === "none")) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+        });
+        if (!visible) continue;
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + Math.min(box.height / 2, 22));
+        return true;
+      }
+      return false;
+    };
+
+    await checkTouchControls(`${viewport.name} touch start-card`);
+    if (await page.locator(".story-map-close").count()) {
+      await tapControl(".story-map-close");
+      await page.waitForTimeout(250);
+    }
+    await checkTouchControls(`${viewport.name} touch card-closed`);
+
+    const satelliteBefore = await page.evaluate(() => document.querySelector(".story-map-page")?.classList.contains("is-satellite"));
+    if (!(await tapControl(".story-map-tool-place"))) {
+      failures.push(`${viewport.name} touch card-closed: See the real place is missing`);
+    } else {
+      await page.waitForTimeout(350);
+      const satelliteAfter = await page.evaluate(() => document.querySelector(".story-map-page")?.classList.contains("is-satellite"));
+      if (satelliteAfter === satelliteBefore) {
+        failures.push(`${viewport.name} touch card-closed: tapping See the real place did not toggle`);
+      }
+      await checkTouchControls(`${viewport.name} touch satellite-on`);
+      await tapControl(".story-map-tool-place");
+      await page.waitForTimeout(350);
+    }
+
+    const opened =
+      (await tapControl(".story-map-chip")) ||
+      (await tapControl(".story-map-pin")) ||
+      (await tapControl(".story-map-cluster"));
+    if (!opened) failures.push(`${viewport.name} touch: could not open a story with a tap`);
+    await page.waitForTimeout(1600);
+    const openedState = await checkTouchControls(`${viewport.name} touch card-open`);
+    if (!openedState.cardOpen) failures.push(`${viewport.name} touch card-open: card did not open`);
+
+    const cardOpenSatelliteBefore = openedState.satellite;
+    if (!(await tapControl(".story-map-tool-place"))) {
+      failures.push(`${viewport.name} touch card-open: See the real place is missing`);
+    } else {
+      await page.waitForTimeout(500);
+      const afterToggle = await readTouchState();
+      if (!afterToggle.cardOpen) {
+        failures.push(`${viewport.name} touch card-open: tapping See the real place closed the card`);
+      } else if (afterToggle.satellite === cardOpenSatelliteBefore) {
+        failures.push(`${viewport.name} touch card-open: tapping See the real place did not toggle`);
+      } else if (afterToggle.satellite && afterToggle.toggleText !== "See the painted map" && afterToggle.toggleText !== "Loading map…") {
+        failures.push(`${viewport.name} touch card-open: satellite toggle label is "${afterToggle.toggleText}"`);
+      }
+      await page.waitForTimeout(1200);
+      await checkTouchControls(`${viewport.name} touch card-open satellite`);
+    }
+
+    if (await page.locator(".story-map-close").count()) {
+      await tapControl(".story-map-close");
+      await page.waitForTimeout(250);
+      if (await page.evaluate(() => document.querySelector(".story-map-page")?.classList.contains("is-card-open"))) {
+        failures.push(`${viewport.name} touch: Close tap did not dismiss the card`);
+      }
+    }
+
+    const cluster = page.locator(".story-map-cluster").first();
+    if (await cluster.count()) {
+      await tapControl(".story-map-cluster");
+      await page.waitForTimeout(1100);
+      await checkTouchControls(`${viewport.name} touch cluster-expanded`);
+    }
+
+    await context.close();
+  }
 } finally {
   await browser.close();
   await server.stop();
