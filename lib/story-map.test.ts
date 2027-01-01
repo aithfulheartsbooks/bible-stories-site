@@ -286,7 +286,8 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(css, /100vw \/ var\(--story-map-aspect\)/);
   assert.match(client, /placeStoryPins/);
   assert.match(client, /story-map-cluster/);
-  assert.match(client, /stories/);
+  assert.match(client, /stories near/);
+  assert.match(client, /displayLon == null/);
   assert.match(client, /const pad = 4/);
   assert.match(client, /story-map-start-seen/);
   assert.match(css, /story-map-dock-main/);
