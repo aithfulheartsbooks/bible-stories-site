@@ -98,12 +98,26 @@ function pacificYearMonthDay(now: Date) {
   return { year: value("year"), month: value("month"), day: value("day") };
 }
 
-/** Whole weeks since Pacific January 1 of the Pacific calendar year. */
-export function churchesWeekIndex(now: Date = new Date()) {
+/**
+ * Fixed Sunday epoch for the churches kit. Chosen so the Pacific week of
+ * Sunday 27 Dec 2026 stays on Forgiveness through Saturday 2 Jan 2027.
+ */
+export const CHURCHES_WEEK_EPOCH_SUNDAY = Date.UTC(1970, 2, 22);
+
+function pacificUtcDay(now: Date) {
   const { year, month, day } = pacificYearMonthDay(now);
-  const start = Date.UTC(year, 0, 1);
-  const today = Date.UTC(year, month - 1, day);
-  return Math.floor((today - start) / (7 * TONIGHT_DAY_MS));
+  return Date.UTC(year, month - 1, day);
+}
+
+function pacificSundayUtcDay(now: Date) {
+  const today = pacificUtcDay(now);
+  const weekday = new Date(today).getUTCDay();
+  return today - weekday * TONIGHT_DAY_MS;
+}
+
+/** Continuous Sunday-start weeks since the fixed Pacific epoch. No yearly reset. */
+export function churchesWeekIndex(now: Date = new Date()) {
+  return Math.floor((pacificSundayUtcDay(now) - CHURCHES_WEEK_EPOCH_SUNDAY) / (7 * TONIGHT_DAY_MS));
 }
 
 function rotateBooks(list: Book[], start: number, count: number) {
@@ -131,13 +145,14 @@ export function thisWeeksTheme(now = new Date()) {
 }
 
 export function weekRangeLabel(now = new Date()) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - start.getDay());
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-  return `${fmt.format(start)} – ${fmt.format(end)}`;
+  const start = pacificSundayUtcDay(now);
+  const end = start + 6 * TONIGHT_DAY_MS;
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`;
 }
 
 export type { Book };
