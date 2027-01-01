@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   storyMapGoogleMapsEmbedKey,
   storyMapLookAroundCaption,
@@ -18,11 +18,28 @@ export default function LookAroundOverlay({
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [frame, setFrame] = useState<{ width: number; height: number } | null>(null);
   const view = storyMapStreetView(stopId);
   const key = storyMapGoogleMapsEmbedKey();
 
   useEffect(() => {
     closeRef.current?.focus();
+  }, [stopId]);
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const box = stage.getBoundingClientRect();
+      const width = Math.max(1, Math.round(box.width));
+      const height = Math.max(1, Math.round(box.height));
+      setFrame((current) => (current && current.width === width && current.height === height ? current : { width, height }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
   }, [stopId]);
 
   useEffect(() => {
@@ -44,7 +61,7 @@ export default function LookAroundOverlay({
     };
     panel.addEventListener("keydown", trapFocus);
     return () => panel.removeEventListener("keydown", trapFocus);
-  }, [stopId]);
+  }, [stopId, frame]);
 
   if (!view || !key) return null;
 
@@ -72,16 +89,20 @@ export default function LookAroundOverlay({
             Close
           </button>
         </div>
-        <iframe
-          className="story-map-look-around-frame"
-          title={`Street View: ${view.label}`}
-          src={src}
-          width="100%"
-          height="100%"
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; gyroscope; fullscreen"
-        />
+        <div ref={stageRef} className="story-map-look-around-stage">
+          {frame ? (
+            <iframe
+              className="story-map-look-around-frame"
+              title={`Street View: ${view.label}`}
+              src={src}
+              width={frame.width}
+              height={frame.height}
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="accelerometer; gyroscope; fullscreen"
+            />
+          ) : null}
+        </div>
         <p className="story-map-look-around-credit">{storyMapLookAroundCredit(view)}</p>
       </div>
     </div>

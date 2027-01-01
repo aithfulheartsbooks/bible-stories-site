@@ -86,8 +86,9 @@ test("Look around keeps the iframe off the page until tap and off uncurated stop
   assert.match(button, /Look around/);
   assert.match(overlay, /<iframe/);
   assert.match(overlay, /loading="lazy"/);
-  assert.match(overlay, /width="100%"/);
-  assert.match(overlay, /height="100%"/);
+  assert.match(overlay, /width=\{frame\.width\}/);
+  assert.match(overlay, /height=\{frame\.height\}/);
+  assert.match(overlay, /story-map-look-around-stage/);
   assert.match(overlay, /referrerPolicy="strict-origin-when-cross-origin"/);
   assert.doesNotMatch(overlay, /no-referrer/);
   assert.match(overlay, /title=\{`Street View: \$\{view\.label\}`\}/);
