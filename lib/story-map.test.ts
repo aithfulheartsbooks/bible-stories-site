@@ -28,6 +28,10 @@ import {
   storyMapStopLatLngs,
   storyMapStopsInBibleOrder,
   storyMapUrlWithStopHash,
+  storyMapClusterName,
+  storyMapRegion,
+  storyMapRegionId,
+  storyMapStopCanCluster,
 } from "@/lib/story-map";
 import { storyMapBookAnchorText } from "@/lib/story-map-books";
 import { SITE_ORIGIN } from "@/lib/site-routes";
@@ -204,6 +208,36 @@ test("each stop uses its book page scripture reference", () => {
   }
 });
 
+test("every pin stop belongs to one clustering region", () => {
+  const regions = new Map<string, string[]>();
+  for (const stop of STORY_MAP_PIN_STOPS) {
+    const region = storyMapRegionId(stop);
+    assert.equal(typeof region, "string", stop.slug);
+    const list = regions.get(region!) ?? [];
+    list.push(stop.slug);
+    regions.set(region!, list);
+  }
+  assert.deepEqual(regions.get("mesopotamia")?.sort(), [
+    "adam-and-eve-in-the-garden",
+    "daniel-and-the-lions",
+    "jonah-and-the-big-fish",
+    "the-fiery-furnace",
+    "tower-of-babel",
+  ]);
+  assert.deepEqual(regions.get("egypt-sinai")?.sort(), [
+    "elijah-and-the-still-small-voice",
+    "moses-and-the-red-sea",
+    "the-birth-of-moses",
+  ]);
+  assert.equal(storyMapStopCanCluster(STORY_MAP_STOPS["esther-the-brave-queen"]), false);
+  assert.equal(storyMapRegionId(STORY_MAP_STOPS["noah-and-gods-big-promise"]), "ararat");
+  assert.equal(storyMapRegionId(STORY_MAP_STOPS["saul-becomes-paul"]), "damascus");
+  assert.equal(STORY_MAP_PIN_STOPS.every((stop) => storyMapRegionId(stop) != null), true);
+  assert.equal(storyMapClusterName(5, storyMapRegion(STORY_MAP_STOPS["daniel-and-the-lions"])!), "5 stories in Mesopotamia");
+  assert.equal(storyMapClusterName(17, storyMapRegion(STORY_MAP_STOPS["the-easter-story"])!), "17 stories in the Holy Land");
+  assert.equal(storyMapClusterName(3, storyMapRegion(STORY_MAP_STOPS["the-birth-of-moses"])!), "3 stories in Egypt & Sinai");
+});
+
 test("only Esther uses a display longitude inside the painted map", () => {
   const withDisplayLon = STORY_MAP_BOOK_SLUGS.filter((slug) => STORY_MAP_STOPS[slug].displayLon != null);
   assert.deepEqual(withDisplayLon, ["esther-the-brave-queen"]);
@@ -286,7 +320,8 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(css, /100vw \/ var\(--story-map-aspect\)/);
   assert.match(client, /placeStoryPins/);
   assert.match(client, /story-map-cluster/);
-  assert.match(client, /stories near/);
+  assert.match(client, /stories in/);
+  assert.match(client, /storyMapStopCanCluster/);
   assert.match(client, /displayLon == null/);
   assert.match(client, /const pad = 4/);
   assert.match(client, /story-map-start-seen/);

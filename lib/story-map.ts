@@ -16,6 +16,14 @@ export const STORY_MAP_PATH = "/map";
 export const STORY_MAP_BOUNDS = BOUNDS;
 
 export { STORY_MAP_PIN_STOPS, STORY_MAP_START_STOP };
+export {
+  STORY_MAP_CLUSTER_ANCHOR_PX,
+  STORY_MAP_REGIONS,
+  storyMapClusterName,
+  storyMapRegion,
+  storyMapRegionId,
+  storyMapStopCanCluster,
+} from "@/lib/story-map-regions";
 
 function mercatorY(latitude: number) {
   const rad = (latitude * Math.PI) / 180;
