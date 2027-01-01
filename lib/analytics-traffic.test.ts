@@ -21,6 +21,8 @@ import {
   bootAnalytics,
   churchesMoreClickFromAnchor,
   homeMoreClickFromAnchor,
+  filterGaCollectPayload,
+  isAutomaticGaPageView,
   isPlayPath,
   isProductionAnalyticsHost,
   resolveAnalyticsHost,
@@ -143,7 +145,7 @@ test("a non-production host never loads the tag, unless a test overrides the hos
   const config = overridden.win.dataLayer!
     .map((entry) => Array.from(entry as ArrayLike<unknown>))
     .find((entry) => entry[0] === "config");
-  assert.deepEqual(config, ["config", GA_MEASUREMENT_ID]);
+  assert.deepEqual(config, ["config", GA_MEASUREMENT_ID, { send_page_view: false }]);
 });
 
 test("the page mounts the shared boot on every route, including /play", () => {
@@ -525,7 +527,7 @@ test("gtag click collects stay on fetch with keepalive and are flushed before na
   assert.equal(churchesCollect.searchParams.get("ep.book_slug"), "noah-and-gods-big-promise");
 
   sent.length = 0;
-  await win.fetch!("https://www.google-analytics.com/g/collect?en=page_view");
+  await win.fetch!("https://www.google-analytics.com/g/collect?en=page_view&dp=%2Fsongs");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].keepalive, undefined);
 
@@ -580,6 +582,110 @@ test("a post-boot trackMapView call sends immediately", () => {
   trackMapView(page.win);
   assert.equal(page.win.dataLayer!.length, before + 1);
   assert.equal(mapViewEvents(page.win).length, 1);
+});
+
+function pageViewEvents(win: AnalyticsWindow) {
+  return (win.dataLayer ?? [])
+    .map((entry) => Array.from(entry as ArrayLike<unknown>))
+    .filter((entry) => entry[0] === "event" && entry[1] === "page_view");
+}
+
+test("automatic GA history page_view collects are dropped and manual page_view collects are kept", async () => {
+  const sent: string[] = [];
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/" });
+  const win = page.win as AnalyticsWindow & {
+    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  };
+  win.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    sent.push(url);
+    return new Response(null, { status: 204 });
+  };
+  assert.equal(bootAnalytics(win, { sendPageView: true }), true);
+
+  const automatic =
+    "https://www.google-analytics.com/g/collect?v=2&tid=G-56F5YQWQE9&en=page_view&dl=https%3A%2F%2Fwww.faithfulheartsbooks.com%2Fbook%2Fnoah-and-gods-big-promise&dr=https%3A%2F%2Fwww.faithfulheartsbooks.com%2F";
+  const manual =
+    "https://www.google-analytics.com/g/collect?v=2&tid=G-56F5YQWQE9&en=page_view&dl=https%3A%2F%2Fwww.faithfulheartsbooks.com%2Fbook%2Fnoah-and-gods-big-promise&dp=%2Fbook%2Fnoah-and-gods-big-promise";
+  assert.equal(isAutomaticGaPageView(automatic), true);
+  assert.equal(isAutomaticGaPageView(manual), false);
+  await win.fetch!(automatic);
+  await win.fetch!(manual);
+  assert.deepEqual(sent, [manual]);
+});
+
+test("batched GA collects drop only automatic page_view lines", async () => {
+  const sent: Array<{ url: string; body: string; keepalive?: boolean }> = [];
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/map" });
+  const win = page.win as AnalyticsWindow & {
+    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  };
+  win.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    sent.push({
+      url,
+      body: typeof init?.body === "string" ? init.body : "",
+      keepalive: init?.keepalive,
+    });
+    return new Response(null, { status: 204 });
+  };
+  assert.equal(bootAnalytics(win, { sendPageView: true }), true);
+
+  const shared = "https://www.google-analytics.com/g/collect?v=2&tid=G-56F5YQWQE9&dl=https%3A%2F%2Fwww.faithfulheartsbooks.com%2Fmap";
+  await win.fetch!(shared, {
+    method: "POST",
+    body: "en=page_view&dr=https%3A%2F%2Fwww.faithfulheartsbooks.com%2F\r\nen=pin_open&ep.book_slug=noah-and-gods-big-promise",
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, shared);
+  assert.equal(sent[0].body, "en=pin_open&ep.book_slug=noah-and-gods-big-promise");
+
+  sent.length = 0;
+  await win.fetch!(shared, {
+    method: "POST",
+    body: "en=pin_open&ep.book_slug=noah-and-gods-big-promise\nen=page_view&dr=https%3A%2F%2Fwww.faithfulheartsbooks.com%2F",
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body, "en=pin_open&ep.book_slug=noah-and-gods-big-promise");
+
+  sent.length = 0;
+  const manualBatch = "en=page_view&dp=%2Fmap\nen=scroll";
+  await win.fetch!(shared, { method: "POST", body: manualBatch });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body, manualBatch);
+
+  sent.length = 0;
+  await win.fetch!(
+    "https://www.google-analytics.com/g/collect?v=2&tid=G-56F5YQWQE9&en=page_view&dl=https%3A%2F%2Fwww.faithfulheartsbooks.com%2Fmap&dr=https%3A%2F%2Fwww.faithfulheartsbooks.com%2F",
+  );
+  assert.equal(sent.length, 0);
+
+  assert.deepEqual(
+    filterGaCollectPayload(shared, "en=page_view\nen=pin_open&ep.book_slug=noah-and-gods-big-promise"),
+    { drop: false, body: "en=pin_open&ep.book_slug=noah-and-gods-big-promise" },
+  );
+});
+
+test("boot disables GA automatic page views and sends exactly one page_view", () => {
+  const page = fakeWindow({ hostname: "www.faithfulheartsbooks.com", pathname: "/" });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  const commands = page.win.dataLayer!.map((entry) => Array.from(entry as ArrayLike<unknown>));
+  const config = commands.find((entry) => entry[0] === "config");
+  assert.deepEqual(config, ["config", GA_MEASUREMENT_ID, { send_page_view: false }]);
+  assert.equal(pageViewEvents(page.win).length, 1);
+  assert.equal((pageViewEvents(page.win)[0][2] as { page_path: string }).page_path, "/");
+
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  assert.equal(pageViewEvents(page.win).length, 1);
+
+  page.win.location.pathname = "/book/noah-and-gods-big-promise";
+  page.win.location.href = "https://www.faithfulheartsbooks.com/book/noah-and-gods-big-promise";
+  trackRoutePageView(page.win);
+  assert.equal(pageViewEvents(page.win).length, 2);
+  assert.equal(
+    (pageViewEvents(page.win)[1][2] as { page_path: string }).page_path,
+    "/book/noah-and-gods-big-promise",
+  );
 });
 
 test("map events send typed params and book clicks flush before navigation", () => {
