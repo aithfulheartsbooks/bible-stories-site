@@ -669,11 +669,16 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   color: #7a5640;
 }
 
+.story-map-stop-nav {
+  min-height: 44px;
+  margin-top: 0.55rem;
+}
+
 .story-map-navrow {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-top: 0.55rem;
+  margin-top: 0;
 }
 
 .story-map-navrow button:disabled {
@@ -949,8 +954,15 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     display: inline-flex;
   }
 
+  .story-map-page.is-card-open {
+    --story-map-open-stage: calc(100vw / var(--story-map-aspect));
+    --story-map-card-top: calc(
+      max(0.45rem, env(safe-area-inset-top)) + 2.55rem + var(--story-map-open-stage) + 0.4rem + 44px + 0.85rem
+    );
+  }
+
   .story-map-page.is-card-open .story-map-card {
-    top: var(--story-map-card-top, 62dvh);
+    top: var(--story-map-card-top);
     bottom: 0;
     max-height: none;
     height: auto;
@@ -1030,8 +1042,12 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 }
 
 @media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
+  .story-map-page.is-card-open {
+    --story-map-open-stage: min(calc(100vw / var(--story-map-aspect)), 38dvh);
+  }
+
   .story-map-page.is-card-open .story-map-stage {
-    height: min(calc(100vw / var(--story-map-aspect)), 38dvh);
+    height: var(--story-map-open-stage);
     min-height: 0;
   }
 

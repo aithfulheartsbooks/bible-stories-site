@@ -13,7 +13,7 @@ export default function StoryMapStops() {
           <article
             key={stop.id}
             id={stop.id}
-            className="story-map-stop"
+            className={stop.startCard ? "story-map-stop is-active story-map-card" : "story-map-stop"}
             aria-labelledby={`story-map-stop-title-${stop.id}`}
           >
             <div className="story-map-card-handle" aria-hidden="true" />
