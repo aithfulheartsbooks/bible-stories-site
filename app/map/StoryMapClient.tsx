@@ -9,6 +9,7 @@ import {
   STORY_MAP_ATTRIBUTION,
   STORY_MAP_BOUNDS,
   STORY_MAP_FRAME_ASPECT,
+  STORY_MAP_LANDSCAPE_QUERY,
   STORY_MAP_PIN_SIZE,
   STORY_MAP_PORTRAIT_QUERY,
   STORY_MAP_TILES,
@@ -34,6 +35,14 @@ function prefersReducedMotion() {
 
 function isPortraitStack() {
   return window.matchMedia(STORY_MAP_PORTRAIT_QUERY).matches;
+}
+
+function isShortLandscape() {
+  return window.matchMedia(STORY_MAP_LANDSCAPE_QUERY).matches;
+}
+
+function isFramedMap() {
+  return isPortraitStack() || isShortLandscape();
 }
 
 function loadLeafletCss() {
@@ -268,11 +277,13 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     map.setMinZoom(MAP_ZOOM_FLOOR);
     initialTileCoverRef.current = false;
 
-    if (isPortraitStack()) {
-      // The portrait frame matches the painted map, so fitting the map bounds
-      // fills the frame and keeps every stop inside it.
+    if (isFramedMap()) {
+      // Cover the framed stage. A taller portrait frame zooms in until the
+      // painted map fills it; a short landscape frame matches the map aspect.
       map.setMaxBounds(mapBounds);
-      map.fitBounds(mapBounds, { animate: false, padding: [0, 0] });
+      const cover = map.getBoundsZoom(mapBounds, true);
+      map.setView(mapBounds.getCenter(), cover, { animate: false });
+      if (!stopsAreClear(map, stops)) panStopsClearOfChrome(map, stops);
       map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, map.getZoom()));
       map.options.zoomAnimation = !prefersReducedMotion();
       return;
@@ -337,7 +348,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     let bottom = size.y - 18;
 
     const title = document.querySelector(".story-map-title-card")?.getBoundingClientRect();
-    if (title && !isPortraitStack()) top = Math.max(top, title.bottom - mapBox.top + 12);
+    if (title && !isFramedMap()) top = Math.max(top, title.bottom - mapBox.top + 12);
 
     const card = document.querySelector(".story-map-card")?.getBoundingClientRect();
     if (card) {
@@ -707,7 +718,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       >
         Skip to story stops
       </button>
-      <div className="story-map-shell">
+      <div className="story-map-shell" style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}>
         <div className="story-map-top">
           <div className="story-map-title-card">
             <p className="story-map-kicker">Phase 1 preview</p>
@@ -788,6 +799,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         </div>
 
         <div className="story-map-dock">
+          <div className="story-map-dock-main">
           <p className="story-map-dock-lead">Tap a friend to visit their story</p>
           <div className="story-map-chips">
             {stops.map((stop) => {
@@ -807,6 +819,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
                 </button>
               );
             })}
+          </div>
           </div>
           <div className="story-map-credits story-map-credits-dock">
             {satelliteOn ? <p>{STORY_MAP_ATTRIBUTION.eox}</p> : null}

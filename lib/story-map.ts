@@ -28,6 +28,7 @@ export const STORY_MAP_FRAME_ASPECT =
   ((2 * Math.PI) / (mercatorY(STORY_MAP_BOUNDS.north) - mercatorY(STORY_MAP_BOUNDS.south)));
 
 export const STORY_MAP_PORTRAIT_QUERY = "(max-width: 767px) and (orientation: portrait)";
+export const STORY_MAP_LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
 
 export const STORY_MAP_TILES = {
   minZoom: 5,

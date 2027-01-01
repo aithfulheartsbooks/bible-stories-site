@@ -567,7 +567,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     inset: auto;
     flex: 0 0 auto;
     width: 100%;
-    aspect-ratio: var(--story-map-aspect);
+    height: max(calc(100vw / var(--story-map-aspect)), min(calc(100vw * 1.18), calc(100dvh - 17.75rem)));
+    min-height: calc(100vw / var(--story-map-aspect));
     overflow: hidden;
     background: #f7efdd;
   }
@@ -616,10 +617,19 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     flex: 1 1 auto;
     min-height: 0;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 0.45rem;
-    padding: 0.55rem 0.7rem max(0.45rem, env(safe-area-inset-bottom));
+    justify-content: flex-end;
+    gap: 0.35rem;
+    padding: 0.45rem 0.7rem max(0.45rem, env(safe-area-inset-bottom));
     background: #f7efdd;
+  }
+
+  .story-map-dock-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.7rem;
   }
 
   .story-map-dock-lead {
@@ -782,6 +792,163 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  .story-map-page,
+  .story-map-page.is-enhanced {
+    background: #f7efdd;
+  }
+
+  .story-map-shell {
+    display: grid;
+    grid-template-columns: min(calc(100dvh * var(--story-map-aspect)), calc(100% - 12.5rem)) minmax(12.5rem, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    background: #f7efdd;
+  }
+
+  .story-map-stage {
+    position: relative;
+    inset: auto;
+    grid-column: 1;
+    grid-row: 1 / -1;
+    width: auto;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .story-map-top {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
+    padding: 0.45rem 0.65rem 0.2rem;
+  }
+
+  .story-map-title-card {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .story-map-title-card h1 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  .story-map-kicker,
+  .story-map-title-card p,
+  .story-map-hint,
+  .story-map-credits-map {
+    display: none;
+  }
+
+  .story-map-dock {
+    display: flex;
+    grid-column: 2;
+    grid-row: 2 / -1;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    padding: 0.35rem 0.65rem 0.45rem;
+    background: #f7efdd;
+  }
+
+  .story-map-dock-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.45rem;
+  }
+
+  .story-map-dock-lead {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #7a5640;
+  }
+
+  .story-map-chips {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+
+  .story-map-chip {
+    display: flex;
+    min-height: 44px;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.45rem;
+    border: 0;
+    border-radius: 1rem;
+    background: #fdf6e9;
+    padding: 0.28rem 0.45rem;
+    color: #5a3d2b;
+    box-shadow: 0 8px 18px rgba(90, 61, 43, 0.1);
+  }
+
+  .story-map-chip-face {
+    display: block;
+    width: 2.6rem;
+    height: 2.6rem;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 2px solid #fdf6e9;
+    box-shadow: 0 0 0 2px #d9a066;
+    background: #f7ead0;
+    flex: 0 0 auto;
+  }
+
+  .story-map-chip-face img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .story-map-chip-name {
+    font-size: 0.88rem;
+    font-weight: 800;
+  }
+
+  .story-map-chip-story {
+    display: block;
+    font-size: 0.68rem;
+    line-height: 1.15;
+    color: #7a5640;
+  }
+
+  .story-map-chip-name,
+  .story-map-chip-story {
+    text-align: left;
+  }
+
+  .story-map-credits-dock {
+    display: block;
+    position: static;
+    max-width: none;
+    background: transparent;
+    padding: 0;
+  }
+
+  .story-map-tools {
+    top: 0.55rem;
+    left: 0.55rem;
+  }
+
+  .story-map-fit {
+    left: 0.55rem;
+    right: auto;
+    bottom: 0.55rem;
+  }
+
   .story-map-title-card p,
   .story-map-hint {
     display: none;

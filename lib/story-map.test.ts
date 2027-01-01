@@ -209,7 +209,8 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(client, /openStop\(stop\)/);
   assert.equal(STORY_MAP_PORTRAIT_QUERY, "(max-width: 767px) and (orientation: portrait)");
   assert.equal(STORY_MAP_FRAME_ASPECT > 1 && STORY_MAP_FRAME_ASPECT < 1.2, true);
-  assert.match(css, /aspect-ratio:\s*var\(--story-map-aspect\)/);
+  assert.match(css, /100vw \* 1\.18/);
+  assert.match(css, /story-map-dock-main/);
   assert.match(css, /#f7efdd/);
   assert.doesNotMatch(client, /matches \? 8 : 7/);
   assert.match(css, /min-width:\s*44px/);
