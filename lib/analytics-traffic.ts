@@ -7,10 +7,12 @@ export const AMAZON_LINK_SELECTOR =
   'a[href*="amazon.com"], a[href*="amzn.to"], a[href*="link.amazon"]';
 export const SONGS_BOOK_CLICK_EVENT = "songs_book_click";
 export const SONG_PLAY_EVENT = "song_play";
+export const HOME_MORE_CLICK_EVENT = "home_more_click";
+export const HOME_MORE_LINK_ATTR = "data-home-more-click";
 /** Must match the all-books anchor in lib/songs.ts. A test locks the two together. */
 export const SONGS_ALL_BOOKS_LABEL = "Read all the Bible stories";
 
-const BEACON_CLICK_EVENTS = [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT];
+const BEACON_CLICK_EVENTS = [AMAZON_CLICK_EVENT, SONGS_BOOK_CLICK_EVENT, HOME_MORE_CLICK_EVENT];
 
 const PRODUCTION_HOSTS = ["www.faithfulheartsbooks.com", "faithfulheartsbooks.com"];
 
@@ -137,6 +139,29 @@ type SongClickAnchor = {
 };
 
 /** Params for a /songs click that opens a book, or the all-stories link. Null for every other click. */
+type HomeMoreAnchor = {
+  href: string;
+  getAttribute?: (name: string) => string | null;
+};
+
+/** Homepage "More about this book" click. Null for every other link, including the card cover. */
+export function homeMoreClickFromAnchor(
+  pathname: string,
+  link: HomeMoreAnchor,
+): { book_slug: string } | null {
+  if (pathname !== "/") return null;
+  if (typeof link.getAttribute !== "function") return null;
+  if (link.getAttribute(HOME_MORE_LINK_ATTR) == null) return null;
+  try {
+    const path = new URL(link.href, "https://www.faithfulheartsbooks.com").pathname;
+    const match = path.match(/^\/book\/([^/]+)\/?$/);
+    const bookSlug = match ? decodeURIComponent(match[1]) : "";
+    return bookSlug ? { book_slug: bookSlug } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function songsBookClickFromAnchor(pathname: string, link: SongClickAnchor): SongsBookClick | null {
   if (pathname !== "/songs") return null;
   const label = (link.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -219,12 +244,22 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
     const anchor = target.closest("a");
     if (!anchor) return;
     const songClick = songsBookClickFromAnchor(win.location.pathname, anchor);
-    if (!songClick) return;
-    // Capture runs before a Next.js <Link> click updates the URL, and it does
-    // not call preventDefault. pagehide flushes gtag's own collect hit now.
-    win.gtag("event", SONGS_BOOK_CLICK_EVENT, {
-      song_title: songClick.song_title,
-      book_slug: songClick.book_slug,
+    if (songClick) {
+      // Capture runs before a Next.js <Link> click updates the URL, and it does
+      // not call preventDefault. pagehide flushes gtag's own collect hit now.
+      win.gtag("event", SONGS_BOOK_CLICK_EVENT, {
+        song_title: songClick.song_title,
+        book_slug: songClick.book_slug,
+        transport_type: "beacon",
+      });
+      flushAnalytics(win);
+      return;
+    }
+
+    const homeMore = homeMoreClickFromAnchor(win.location.pathname, anchor);
+    if (!homeMore) return;
+    win.gtag("event", HOME_MORE_CLICK_EVENT, {
+      book_slug: homeMore.book_slug,
       transport_type: "beacon",
     });
     flushAnalytics(win);

@@ -6,6 +6,8 @@ import { coverMap } from "./BookCovers";
 type Props = {
   book: Book;
   index: number;
+  /** Homepage collection only. Other BookCard surfaces stay unchanged. */
+  showHomeMoreLink?: boolean;
 };
 
 function buildBookAlt(book: Book) {
@@ -16,7 +18,7 @@ function buildBookAlt(book: Book) {
   return `${book.title} - Bible Stories for Little Hearts ${book.number} - children's Christian picture book${themeText} for ages 3-8`;
 }
 
-export default function BookCard({ book, index }: Props) {
+export default function BookCard({ book, index, showHomeMoreLink = false }: Props) {
   const animationDelay = `${0.15 + index * 0.08}s`;
   const isAvailable = book.status === "available";
   const CoverComponent = coverMap[book.coverScene || "default"];
@@ -93,6 +95,19 @@ export default function BookCard({ book, index }: Props) {
 
           <p className="mb-6 flex-grow text-sm leading-relaxed text-chestnut-soft">
             {book.blurb}
+            {showHomeMoreLink ? (
+              <>
+                {" "}
+                <Link
+                  href={`/book/${book.slug}`}
+                  data-home-more-click={book.slug}
+                  aria-label={`More about this book: ${book.title}`}
+                  className="inline-flex min-h-11 items-center whitespace-nowrap py-3 -my-3 align-baseline text-sm font-semibold text-terracotta hover:text-chestnut focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta"
+                >
+                  More about this book ›
+                </Link>
+              </>
+            ) : null}
           </p>
 
           <a

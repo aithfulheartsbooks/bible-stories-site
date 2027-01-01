@@ -333,7 +333,7 @@ export default function BookCollection({ books }: Props) {
 
         <div className="home-book-grid grid grid-cols-1 gap-6 min-[600px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] 2xl:grid-cols-6">
           {visibleBooks.map((book, index) => (
-            <BookCard key={book.slug} book={book} index={index} />
+            <BookCard key={book.slug} book={book} index={index} showHomeMoreLink />
           ))}
         </div>
 
