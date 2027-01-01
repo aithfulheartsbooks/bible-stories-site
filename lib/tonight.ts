@@ -84,28 +84,75 @@ export const BOOK_THEMES = Array.from(
   ),
 );
 
-export function kitForTheme(theme: string, limit = 3) {
-  const primary = availableBooks().filter((book) => book.theme === theme);
-  const rest = availableBooks().filter((book) => book.theme !== theme);
-  return [...primary, ...rest].slice(0, limit);
+const PACIFIC_TIME_ZONE = "America/Los_Angeles";
+
+function pacificYearMonthDay(now: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PACIFIC_TIME_ZONE,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return { year: value("year"), month: value("month"), day: value("day") };
+}
+
+/**
+ * Fixed Sunday epoch for the churches kit. Chosen so the Pacific week of
+ * Sunday 27 Dec 2026 stays on Forgiveness through Saturday 2 Jan 2027.
+ */
+export const CHURCHES_WEEK_EPOCH_SUNDAY = Date.UTC(1970, 2, 22);
+
+function pacificUtcDay(now: Date) {
+  const { year, month, day } = pacificYearMonthDay(now);
+  return Date.UTC(year, month - 1, day);
+}
+
+function pacificSundayUtcDay(now: Date) {
+  const today = pacificUtcDay(now);
+  const weekday = new Date(today).getUTCDay();
+  return today - weekday * TONIGHT_DAY_MS;
+}
+
+/** Continuous Sunday-start weeks since the fixed Pacific epoch. No yearly reset. */
+export function churchesWeekIndex(now: Date = new Date()) {
+  return Math.floor((pacificSundayUtcDay(now) - CHURCHES_WEEK_EPOCH_SUNDAY) / (7 * TONIGHT_DAY_MS));
+}
+
+function rotateBooks(list: Book[], start: number, count: number) {
+  if (list.length === 0 || count <= 0) return [];
+  const take = Math.min(count, list.length);
+  return Array.from({ length: take }, (_, index) => list[(start + index) % list.length]);
+}
+
+export function kitForTheme(theme: string, limit = 3, now = new Date()) {
+  const available = availableBooks();
+  const primary = available.filter((book) => book.theme === theme);
+  const rest = available.filter((book) => book.theme !== theme);
+  const cycle =
+    BOOK_THEMES.length === 0 ? 0 : Math.floor(churchesWeekIndex(now) / BOOK_THEMES.length);
+  const start = primary.length === 0 ? 0 : (cycle * limit) % primary.length;
+  const rotated = rotateBooks(primary, start, Math.min(limit, primary.length));
+  return [...rotated, ...rest].slice(0, limit);
 }
 
 export function thisWeeksTheme(now = new Date()) {
   const themes = BOOK_THEMES;
   if (themes.length === 0) return "Love";
-  const start = new Date(now.getFullYear(), 0, 1);
-  const week = Math.floor((now.getTime() - start.getTime()) / (7 * 86_400_000));
+  const week = churchesWeekIndex(now);
   return themes[((week % themes.length) + themes.length) % themes.length];
 }
 
 export function weekRangeLabel(now = new Date()) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - start.getDay());
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-  return `${fmt.format(start)} – ${fmt.format(end)}`;
+  const start = pacificSundayUtcDay(now);
+  const end = start + 6 * TONIGHT_DAY_MS;
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`;
 }
 
 export type { Book };

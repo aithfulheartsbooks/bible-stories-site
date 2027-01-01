@@ -7,12 +7,20 @@ import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { books } from "@/app/books";
+import { BOOK_THEMES, kitForTheme, thisWeeksTheme } from "@/lib/tonight";
 
 const root = process.cwd();
 const cardPath = path.join(root, "components/BookCard.tsx");
+const moreLinkPath = path.join(root, "components/BookMoreLink.tsx");
 const collectionPath = path.join(root, "components/BookCollection.tsx");
 const churchesPath = path.join(root, "app/churches/ChurchesClient.tsx");
 const tonightPath = path.join(root, "app/tonight/TonightClient.tsx");
+
+type CardProps = {
+  book: (typeof books)[number];
+  index: number;
+  moreLinkSurface?: "home" | "churches";
+};
 
 function compileTsx(filePath: string) {
   const source = fs.readFileSync(filePath, "utf8");
@@ -39,51 +47,68 @@ async function loadBookCard() {
     path.join(dir, "covers.mjs"),
     "export const coverMap = { default: function Cover() { return null; } };\n",
   );
+  const moreCompiled = compileTsx(moreLinkPath)
+    .replaceAll('from "next/link"', 'from "./link.mjs"')
+    .replaceAll('from "@/app/books"', 'from "./books.mjs"');
+  fs.writeFileSync(path.join(dir, "BookMoreLink.mjs"), moreCompiled);
   const file = path.join(dir, "BookCard.mjs");
   const compiled = compileTsx(cardPath)
     .replaceAll('from "next/image"', 'from "./image.mjs"')
     .replaceAll('from "next/link"', 'from "./link.mjs"')
     .replaceAll('from "@/app/books"', 'from "./books.mjs"')
-    .replaceAll('from "./BookCovers"', 'from "./covers.mjs"');
+    .replaceAll('from "./BookCovers"', 'from "./covers.mjs"')
+    .replaceAll('from "./BookMoreLink"', 'from "./BookMoreLink.mjs"');
   fs.writeFileSync(file, compiled);
   try {
     return (await import(pathToFileURL(file).href)) as {
-      default: ComponentType<{
-        book: (typeof books)[number];
-        index: number;
-        showHomeMoreLink?: boolean;
-      }>;
+      default: ComponentType<CardProps>;
     };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test("homepage collection enables the more-about link and other card surfaces do not", () => {
+function assertMoreLink(
+  html: string,
+  book: (typeof books)[number],
+  attr: "data-home-more-click" | "data-churches-more-click",
+) {
+  const href = `/book/${book.slug}`;
+  assert.match(
+    html,
+    new RegExp(`<a[^>]*href="${escapeRegExp(href)}"[^>]*${attr}="${escapeRegExp(book.slug)}"`),
+  );
+  assert.match(
+    html,
+    new RegExp(`aria-label="More about this book: ${escapeRegExp(escapeHtml(book.title))}"`),
+  );
+  assert.match(html, /More about this book ›/);
+  const moreLink = html.match(new RegExp(`<a[^>]*${attr}="${escapeRegExp(book.slug)}"[^>]*>`));
+  assert.ok(moreLink, book.slug);
+  assert.doesNotMatch(moreLink[0], /target="_blank"/);
+}
+
+test("card surfaces opt into the shared more-about link", () => {
   const card = fs.readFileSync(cardPath, "utf8");
+  const moreLink = fs.readFileSync(moreLinkPath, "utf8");
   const collection = fs.readFileSync(collectionPath, "utf8");
   const churches = fs.readFileSync(churchesPath, "utf8");
   const tonight = fs.readFileSync(tonightPath, "utf8");
 
-  assert.match(collection, /<BookCard key=\{book\.slug\} book=\{book\} index=\{index\} showHomeMoreLink \/>/);
-  assert.doesNotMatch(churches, /showHomeMoreLink/);
-  assert.doesNotMatch(tonight, /showHomeMoreLink/);
-  assert.match(card, /showHomeMoreLink = false/);
-  assert.match(card, /href=\{`\/book\/\$\{book\.slug\}`\}/);
-  assert.match(card, /data-home-more-click=\{book\.slug\}/);
-  assert.match(card, /aria-label=\{`More about this book: \$\{book\.title\}`\}/);
-  assert.match(card, /More about this book ›/);
-  assert.match(card, /text-terracotta hover:text-chestnut/);
-  assert.match(card, /focus-visible:outline-terracotta/);
-  assert.match(card, /min-h-11/);
-  assert.match(
-    card,
-    /<Link\n                  href=\{`\/book\/\$\{book\.slug\}`\}\n                  data-home-more-click=\{book\.slug\}\n                  aria-label=\{`More about this book: \$\{book\.title\}`\}/,
-  );
-  assert.doesNotMatch(
-    card,
-    /data-home-more-click=\{book\.slug\}[\s\S]{0,400}target="_blank"/,
-  );
+  assert.match(collection, /<BookCard key=\{book\.slug\} book=\{book\} index=\{index\} moreLinkSurface="home" \/>/);
+  assert.match(churches, /<BookCard key=\{book\.slug\} book=\{book\} index=\{index\} moreLinkSurface="churches" \/>/);
+  assert.doesNotMatch(tonight, /moreLinkSurface|showHomeMoreLink|More about this book/);
+  assert.match(card, /moreLinkSurface\?: BookMoreLinkSurface/);
+  assert.match(card, /<BookMoreLink book=\{book\} surface=\{moreLinkSurface\} \/>/);
+  assert.match(moreLink, /href=\{`\/book\/\$\{book\.slug\}`\}/);
+  assert.match(moreLink, /data-home-more-click/);
+  assert.match(moreLink, /data-churches-more-click/);
+  assert.match(moreLink, /aria-label=\{`More about this book: \$\{book\.title\}`\}/);
+  assert.match(moreLink, /More about this book ›/);
+  assert.match(moreLink, /text-terracotta hover:text-chestnut/);
+  assert.match(moreLink, /focus-visible:outline-terracotta/);
+  assert.match(moreLink, /min-h-11/);
+  assert.doesNotMatch(moreLink, /target="_blank"/);
   assert.match(card, /href=\{book\.amazonUrl\}/);
   assert.match(card, /target="_blank"/);
   assert.match(card, /rel="noopener noreferrer"/);
@@ -92,6 +117,9 @@ test("homepage collection enables the more-about link and other card surfaces do
     /className="inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3.5 text-sm font-semibold text-cream shadow-md transition-all hover:scale-105 hover:bg-chestnut"/,
   );
   assert.match(card, /Find on Amazon →/);
+  assert.match(churches, /faithriversstudio|ETSY_SHOP_URL/);
+  assert.match(churches, /Shop the series on Amazon →/);
+  assert.match(churches, /Visit our Etsy shop/);
 });
 
 test("every homepage card renders the more-about link with the book slug href", async () => {
@@ -101,34 +129,69 @@ test("every homepage card renders the more-about link with the book slug href", 
 
   for (const [index, book] of available.entries()) {
     const html = renderToStaticMarkup(
-      createElement(BookCard, { book, index, showHomeMoreLink: true }),
+      createElement(BookCard, { book, index, moreLinkSurface: "home" }),
     );
-    const href = `/book/${book.slug}`;
-    assert.match(
-      html,
-      new RegExp(
-        `<a[^>]*href="${escapeRegExp(href)}"[^>]*data-home-more-click="${escapeRegExp(book.slug)}"`,
-      ),
-    );
-    assert.match(
-      html,
-      new RegExp(`aria-label="More about this book: ${escapeRegExp(escapeHtml(book.title))}"`),
-    );
-    assert.match(html, /More about this book ›/);
+    assertMoreLink(html, book, "data-home-more-click");
     assert.match(html, /Find on Amazon →/);
     if (book.amazonUrl) {
       assert.match(html, new RegExp(`href="${escapeRegExp(book.amazonUrl)}"`));
     }
-    const moreLink = html.match(
-      new RegExp(`<a[^>]*data-home-more-click="${escapeRegExp(book.slug)}"[^>]*>`),
-    );
-    assert.ok(moreLink, book.slug);
-    assert.doesNotMatch(moreLink[0], /target="_blank"/);
   }
 
   const hidden = renderToStaticMarkup(createElement(BookCard, { book: available[0], index: 0 }));
   assert.doesNotMatch(hidden, /More about this book/);
   assert.doesNotMatch(hidden, /data-home-more-click/);
+  assert.doesNotMatch(hidden, /data-churches-more-click/);
+});
+
+test("every catalog book renders the churches more-about link with the book slug href", async () => {
+  const { default: BookCard } = await loadBookCard();
+  assert.equal(books.length, 36);
+
+  for (const [index, book] of books.entries()) {
+    if (book.status !== "available") continue;
+    const html = renderToStaticMarkup(
+      createElement(BookCard, { book, index, moreLinkSurface: "churches" }),
+    );
+    assertMoreLink(html, book, "data-churches-more-click");
+    assert.doesNotMatch(html, /data-home-more-click/);
+    assert.match(html, /Find on Amazon →/);
+    if (book.amazonUrl) {
+      assert.match(html, new RegExp(`href="${escapeRegExp(book.amazonUrl)}"`));
+    }
+  }
+});
+
+test("weekly churches kits keep the more-about link for every book that week can show", async () => {
+  const { default: BookCard } = await loadBookCard();
+  const seen = new Set<string>();
+  const start = new Date(2026, 0, 1, 12);
+
+  for (let week = 0; week < BOOK_THEMES.length * 2; week++) {
+    const date = new Date(start.getTime() + week * 7 * 86_400_000);
+    const theme = thisWeeksTheme(date);
+    const kit = kitForTheme(theme, 3, date);
+    assert.equal(kit.length, 3, `${date.toISOString()} ${theme}`);
+
+    for (const [index, book] of kit.entries()) {
+      const html = renderToStaticMarkup(
+        createElement(BookCard, { book, index, moreLinkSurface: "churches" }),
+      );
+      assertMoreLink(html, book, "data-churches-more-click");
+      seen.add(book.slug);
+    }
+  }
+
+  for (const theme of BOOK_THEMES) {
+    for (const [index, book] of kitForTheme(theme, 3, start).entries()) {
+      const html = renderToStaticMarkup(
+        createElement(BookCard, { book, index, moreLinkSurface: "churches" }),
+      );
+      assertMoreLink(html, book, "data-churches-more-click");
+    }
+  }
+
+  assert.ok(seen.size > 0);
 });
 
 function escapeRegExp(value: string) {
