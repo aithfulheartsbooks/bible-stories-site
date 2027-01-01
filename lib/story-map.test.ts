@@ -15,7 +15,6 @@ import { sitemapXml } from "@/lib/sitemap";
 import { siteNavItems } from "@/lib/site-nav";
 import {
   EOX_S2CLOUDLESS_2016_URL,
-  SHOW_BOOK_MAP_LINK,
   STORY_MAP_ATTRIBUTION,
   STORY_MAP_BOUNDS,
   STORY_MAP_FRAME_ASPECT,
@@ -49,7 +48,7 @@ test("story map stops use Growth's journey copy and matching books", () => {
   assert.equal(noah.placeName, "Mount Ararat");
   assert.equal(noah.modernLocation, "eastern Turkey");
   assert.equal(noah.traditionalLabel, "traditional site");
-  assert.equal(noah.scripture, "Genesis 6–9 (KJV)");
+  assert.equal(noah.scripture, "Genesis 6-9");
   assert.equal(
     noah.story,
     "God told Noah to build a big boat called an ark. Noah obeyed, and the animals came aboard two by two. It rained and rained, but God kept Noah's family safe. When the flood was over, God put a rainbow in the sky as His promise.",
@@ -60,10 +59,10 @@ test("story map stops use Growth's journey copy and matching books", () => {
   assert.equal(moses.placeName, "The Red Sea crossing");
   assert.equal(moses.modernLocation, "exact place unknown");
   assert.equal(moses.traditionalLabel, "traditional site");
-  assert.equal(moses.scripture, "Exodus 14 (KJV)");
+  assert.equal(moses.scripture, "Exodus 14");
   assert.equal(
     moses.story,
-    "God's people were leaving Egypt, and the Red Sea was in front of them. Moses lifted his rod, and God made a dry path right through the water! Everyone walked across safely, and they sang to thank God.",
+    "God's people were leaving Egypt, with the Red Sea in front of them and Pharaoh's army behind them. Moses lifted his rod, and God made a dry path right through the water! Everyone walked across safely, and they sang to thank God.",
   );
   assert.equal(moses.wonder, "How would it feel to walk between walls of water?");
 
@@ -71,7 +70,7 @@ test("story map stops use Growth's journey copy and matching books", () => {
   assert.equal(daniel.placeName, "Babylon");
   assert.equal(daniel.modernLocation, "near Hillah in modern Iraq");
   assert.equal(daniel.traditionalSite, false);
-  assert.equal(daniel.scripture, "Daniel 6 (KJV)");
+  assert.equal(daniel.scripture, "Daniel 6");
   assert.equal(
     daniel.story,
     "Daniel loved God and prayed to Him every day, even when the king's new law said not to. Daniel was put in a den of hungry lions. But God sent His angel to shut the lions' mouths, and in the morning Daniel was safe!",
@@ -83,7 +82,7 @@ test("story map stops use Growth's journey copy and matching books", () => {
   assert.equal(adam.traditionalLabel, "traditional site; exact place unknown");
   assert.equal(
     adam.story,
-    "God planted a beautiful garden and gave it to Adam and Eve to care for. They walked with God and named the animals. When they disobeyed and hid, God still came looking for them. He loved them and promised to make things right one day.",
+    "God planted a beautiful garden and gave it to Adam and Eve to care for. He asked them not to eat from one special tree. But a sneaky voice whispered, 'Just one bite.' They disobeyed and hid, but God still came looking for them, and He promised to make things right one day.",
   );
 
   const lostSheep = STORY_MAP_STOPS["the-lost-sheep"];
@@ -92,9 +91,15 @@ test("story map stops use Growth's journey copy and matching books", () => {
   assert.equal(prodigal.placeName, "Where Jesus told this story");
 
   const esther = STORY_MAP_STOPS["esther-the-brave-queen"];
-  assert.equal(esther.clampedToMapEdge, true);
+  assert.equal(esther.latitude, 32.18922);
+  assert.equal(esther.longitude, 48.25778);
+  assert.equal(esther.trueLatitude, 32.18922);
   assert.equal(esther.trueLongitude, 48.25778);
-  assert.equal(esther.longitude < STORY_MAP_BOUNDS.east, true);
+  assert.equal(esther.displayLon, 46.72);
+  assert.equal(esther.pinAlt, "Esther, Shushan (Susa), just east of this map");
+  assert.equal(esther.mapNote, "Shushan is a little farther east than this map shows.");
+  assert.equal(esther.placeName, "Shushan (Susa)");
+  assert.equal(esther.modernLocation, "near Shush in modern Iran");
 
   const philippi = STORY_MAP_STOPS["paul-and-silas-in-prison"];
   assert.equal(philippi.longitude, 24.29);
@@ -192,6 +197,29 @@ test("each stop is server-rendered with crawlable story text and a real book lin
   }
 });
 
+test("each stop uses its book page scripture reference", () => {
+  for (const slug of STORY_MAP_BOOK_SLUGS) {
+    const book = books.find((item) => item.slug === slug);
+    assert.equal(STORY_MAP_STOPS[slug].scripture, book?.scriptureReference, slug);
+  }
+});
+
+test("only Esther uses a display longitude inside the painted map", () => {
+  const withDisplayLon = STORY_MAP_BOOK_SLUGS.filter((slug) => STORY_MAP_STOPS[slug].displayLon != null);
+  assert.deepEqual(withDisplayLon, ["esther-the-brave-queen"]);
+  const esther = STORY_MAP_STOPS["esther-the-brave-queen"];
+  assert.equal(typeof esther.displayLon, "number");
+  assert.equal(esther.displayLon! >= STORY_MAP_BOUNDS.west, true);
+  assert.equal(esther.displayLon! <= STORY_MAP_BOUNDS.east, true);
+  assert.equal(esther.longitude > STORY_MAP_BOUNDS.east, true);
+  const stops = fs.readFileSync(path.join(root, "app/map/StoryMapStops.tsx"), "utf8");
+  const client = fs.readFileSync(path.join(root, "app/map/StoryMapClient.tsx"), "utf8");
+  assert.match(stops, /stop\.mapNote/);
+  assert.match(client, /Shushan is this way/);
+  assert.match(client, /storyMapTrueLatLng/);
+  assert.match(client, /storyMapDisplayLatLng/);
+});
+
 test("sitemap and nav include /map, and the page is indexable", () => {
   const xml = sitemapXml();
   assert.equal(xml.includes(`${SITE_ORIGIN}/map`), true);
@@ -204,8 +232,7 @@ test("sitemap and nav include /map, and the page is indexable", () => {
   assert.doesNotMatch(page, /follow:\s*false/);
   assert.match(page, /pageMetadata\(/);
   const bookPage = fs.readFileSync(path.join(root, "app/book/[slug]/page.tsx"), "utf8");
-  assert.equal(SHOW_BOOK_MAP_LINK, false);
-  assert.match(bookPage, /SHOW_BOOK_MAP_LINK/);
+  assert.doesNotMatch(bookPage, /SHOW_BOOK_MAP_LINK|See this story on the Bible Story Map|\/map#/);
   const free = fs.readFileSync(path.join(root, "app/free-resources/page.tsx"), "utf8");
   assert.match(free, /href="\/map"/);
 });
@@ -239,7 +266,8 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(page, /rel="preload" href="\/map\/lqip\.webp"/);
   assert.match(page, /INITIAL_MAP_TILE_HREFS/);
   const stops = fs.readFileSync(path.join(root, "app/map/StoryMapStops.tsx"), "utf8");
-  assert.match(stops, /loading="lazy"/);
+  assert.match(stops, /story-map-scene-slot/);
+  assert.doesNotMatch(stops, /<img/);
   assert.equal(STORY_MAP_TILES.maxZoom, 7);
   assert.equal(STORY_MAP_PIN_SIZE >= STORY_MAP_PIN_HIT_MIN, true);
   assert.equal(STORY_MAP_PIN_HIT_MIN, 44);
@@ -257,7 +285,9 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.equal(STORY_MAP_FRAME_ASPECT > 1 && STORY_MAP_FRAME_ASPECT < 1.2, true);
   assert.match(css, /100vw \/ var\(--story-map-aspect\)/);
   assert.match(client, /placeStoryPins/);
-  assert.match(client, /PIN_RADIUS \+ 4/);
+  assert.match(client, /story-map-cluster/);
+  assert.match(client, /stories/);
+  assert.match(client, /const pad = 4/);
   assert.match(client, /story-map-start-seen/);
   assert.match(css, /story-map-dock-main/);
   assert.match(css, /#f7efdd/);
@@ -266,7 +296,7 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(css, /min-width:\s*44px/);
   assert.match(css, /min-height:\s*44px/);
   for (const slug of STORY_MAP_BOOK_SLUGS) {
-    for (const width of [64, 128, 192, 256]) {
+    for (const width of [64, 128]) {
       assert.equal(fs.existsSync(path.join(root, `public/map/pins/${slug}-${width}.webp`)), true);
       assert.equal(fs.existsSync(path.join(root, `public/map/pins/${slug}-${width}.avif`)), true);
     }

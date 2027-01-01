@@ -13,9 +13,6 @@ import {
 
 export const STORY_MAP_PATH = "/map";
 
-/** Book-page "See this story on the map" line. Held off until Growth's Jan 18 test. */
-export const SHOW_BOOK_MAP_LINK = false;
-
 export const STORY_MAP_BOUNDS = BOUNDS;
 
 export { STORY_MAP_PIN_STOPS, STORY_MAP_START_STOP };
@@ -104,10 +101,22 @@ export function storyMapPinStops(): readonly StoryMapStop[] {
   return STORY_MAP_PIN_STOPS;
 }
 
+export function storyMapDisplayLongitude(stop: StoryMapStop): number {
+  return stop.displayLon ?? stop.longitude;
+}
+
+export function storyMapDisplayLatLng(stop: StoryMapStop): [number, number] {
+  return [stop.latitude, storyMapDisplayLongitude(stop)];
+}
+
+export function storyMapTrueLatLng(stop: StoryMapStop): [number, number] {
+  return [stop.trueLatitude ?? stop.latitude, stop.trueLongitude ?? stop.longitude];
+}
+
 export function storyMapStopLatLngs(
   stops: readonly StoryMapStop[] = STORY_MAP_PIN_STOPS,
 ): Array<[number, number]> {
-  return stops.map((stop) => [stop.latitude, stop.longitude]);
+  return stops.map((stop) => storyMapDisplayLatLng(stop));
 }
 
 export function neighborStop(slug: StoryMapBookSlug, direction: "next" | "back"): StoryMapStop | null {
@@ -121,8 +130,8 @@ export function neighborStop(slug: StoryMapBookSlug, direction: "next" | "back")
 export function pinImageSet(slug: StoryMapBookSlug) {
   return {
     src: `/map/pins/${slug}-128.webp`,
-    srcSet: `/map/pins/${slug}-64.webp 64w, /map/pins/${slug}-128.webp 128w, /map/pins/${slug}-192.webp 192w, /map/pins/${slug}-256.webp 256w`,
-    avifSrcSet: `/map/pins/${slug}-64.avif 64w, /map/pins/${slug}-128.avif 128w, /map/pins/${slug}-192.avif 192w, /map/pins/${slug}-256.avif 256w`,
+    srcSet: `/map/pins/${slug}-64.webp 64w, /map/pins/${slug}-128.webp 128w`,
+    avifSrcSet: `/map/pins/${slug}-64.avif 64w, /map/pins/${slug}-128.avif 128w`,
   };
 }
 
@@ -132,7 +141,7 @@ const SCENE_SIZE: Record<StoryMapBookSlug, { width: number; height: number }> = 
   "noah-and-gods-big-promise": { width: 1440, height: 1402 },
   "tower-of-babel": { width: 1440, height: 1440 },
   "josephs-colorful-coat": { width: 1440, height: 1440 },
-  "the-birth-of-moses": { width: 1440, height: 1440 },
+  "the-birth-of-moses": { width: 1440, height: 966 },
   "moses-and-the-red-sea": { width: 1440, height: 1134 },
   "joshua-and-jericho": { width: 1440, height: 1440 },
   "gideons-tiny-army": { width: 1440, height: 1440 },
@@ -147,7 +156,7 @@ const SCENE_SIZE: Record<StoryMapBookSlug, { width: number; height: number }> = 
   "the-fiery-furnace": { width: 1440, height: 1440 },
   "daniel-and-the-lions": { width: 1440, height: 1440 },
   "jonah-and-the-big-fish": { width: 1440, height: 1440 },
-  "the-christmas-story": { width: 1440, height: 1424 },
+  "the-christmas-story": { width: 1440, height: 1440 },
   "the-wedding-at-cana": { width: 1440, height: 1440 },
   "jesus-calms-the-storm": { width: 1440, height: 1440 },
   "the-feeding-of-the-5000": { width: 1440, height: 1440 },
@@ -177,9 +186,10 @@ export function sceneImageSet(slug: StoryMapBookSlug) {
 }
 
 export function stopIsInsideMapBounds(stop: StoryMapStop): boolean {
+  const longitude = storyMapDisplayLongitude(stop);
   return (
-    stop.longitude >= STORY_MAP_BOUNDS.west &&
-    stop.longitude <= STORY_MAP_BOUNDS.east &&
+    longitude >= STORY_MAP_BOUNDS.west &&
+    longitude <= STORY_MAP_BOUNDS.east &&
     stop.latitude >= STORY_MAP_BOUNDS.south &&
     stop.latitude <= STORY_MAP_BOUNDS.north
   );

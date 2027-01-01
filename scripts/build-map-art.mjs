@@ -15,7 +15,7 @@ import sharp from "sharp";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const pins = [
-  { slug: "the-creation-story", source: "public/covers/the-creation-story.jpg", box: { left: 780, top: 1260, width: 280, height: 320 } },
+  { slug: "the-creation-story", source: "public/play/puzzles/drive/the-creation-story.jpg", box: { left: 700, top: 980, width: 220, height: 220 } },
   { slug: "adam-and-eve-in-the-garden", source: "public/play/puzzles/drive/adam-and-eve-in-the-garden.jpg", box: { left: 480, top: 320, width: 320, height: 340 } },
   { slug: "noah-and-gods-big-promise", source: "public/play/puzzles/drive/noah-and-gods-big-promise.jpg", box: { left: 310, top: 490, width: 320, height: 320 } },
   { slug: "tower-of-babel", source: "public/play/puzzles/drive/tower-of-babel.jpg", box: { left: 1045, top: 468, width: 155, height: 175 } },
@@ -27,7 +27,7 @@ const pins = [
   { slug: "ruth-and-naomi", source: "public/play/puzzles/drive/ruth-and-naomi.jpg", box: { left: 900, top: 340, width: 320, height: 340 } },
   { slug: "hannahs-prayer-and-young-samuel", source: "public/play/puzzles/drive/hannahs-prayer-and-young-samuel.jpg", box: { left: 360, top: 540, width: 280, height: 300 } },
   { slug: "david-and-the-giant", source: "public/play/puzzles/drive/david-and-the-giant.jpg", box: { left: 620, top: 60, width: 360, height: 380 } },
-  { slug: "solomon-and-wisdom", source: "public/covers/solomon-and-wisdom.jpg", box: { left: 680, top: 470, width: 200, height: 210 } },
+  { slug: "solomon-and-wisdom", source: "public/covers/solomon-and-wisdom.jpg", box: { left: 1080, top: 680, width: 180, height: 180 } },
   { slug: "elijah-and-the-still-small-voice", source: "public/play/puzzles/drive/elijah-and-the-still-small-voice.jpg", box: { left: 860, top: 340, width: 240, height: 260 } },
   { slug: "elisha-and-the-widows-oil", source: "public/play/puzzles/drive/elisha-and-the-widows-oil.jpg", box: { left: 500, top: 480, width: 280, height: 300 } },
   { slug: "nehemiah-builds-the-wall", source: "public/play/puzzles/drive/nehemiah-builds-the-wall.jpg", box: { left: 840, top: 270, width: 240, height: 260 } },
@@ -54,19 +54,19 @@ const pins = [
 ];
 
 const scenes = [
-  { slug: "the-creation-story", source: "public/covers/the-creation-story.jpg", box: { left: 80, top: 80, width: 1640, height: 1640 } },
+  { slug: "the-creation-story", source: "public/play/puzzles/drive/the-creation-story.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "adam-and-eve-in-the-garden", source: "public/play/puzzles/drive/adam-and-eve-in-the-garden.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "noah-and-gods-big-promise", source: "public/play/puzzles/drive/noah-and-gods-big-promise.jpg", box: { left: 40, top: 60, width: 1520, height: 1480 } },
   { slug: "tower-of-babel", source: "public/play/puzzles/drive/tower-of-babel.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "josephs-colorful-coat", source: "public/play/puzzles/drive/josephs-colorful-coat.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
-  { slug: "the-birth-of-moses", source: "public/covers/birth-of-moses.jpg", box: { left: 40, top: 40, width: 1720, height: 1720 } },
+  { slug: "the-birth-of-moses", source: "public/covers/birth-of-moses.jpg", box: { left: 80, top: 520, width: 1640, height: 1100 } },
   { slug: "moses-and-the-red-sea", source: "public/play/puzzles/drive/moses-and-the-red-sea.jpg", box: { left: 0, top: 0, width: 1600, height: 1260 } },
   { slug: "joshua-and-jericho", source: "public/play/puzzles/drive/joshua-and-jericho.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "gideons-tiny-army", source: "public/play/puzzles/drive/gideons-tiny-army.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "ruth-and-naomi", source: "public/play/puzzles/drive/ruth-and-naomi.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "hannahs-prayer-and-young-samuel", source: "public/play/puzzles/drive/hannahs-prayer-and-young-samuel.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "david-and-the-giant", source: "public/play/puzzles/drive/david-and-the-giant.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
-  { slug: "solomon-and-wisdom", source: "public/covers/solomon-and-wisdom.jpg", box: { left: 40, top: 40, width: 1720, height: 1720 } },
+  { slug: "solomon-and-wisdom", source: "public/play/puzzles/drive/solomon-and-wisdom.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "elijah-and-the-still-small-voice", source: "public/play/puzzles/drive/elijah-and-the-still-small-voice.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "elisha-and-the-widows-oil", source: "public/play/puzzles/drive/elisha-and-the-widows-oil.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "nehemiah-builds-the-wall", source: "public/play/puzzles/drive/nehemiah-builds-the-wall.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
@@ -74,7 +74,7 @@ const scenes = [
   { slug: "the-fiery-furnace", source: "public/play/puzzles/drive/the-fiery-furnace.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "daniel-and-the-lions", source: "public/play/puzzles/drive/daniel-and-the-lions.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "jonah-and-the-big-fish", source: "public/play/puzzles/drive/jonah-and-the-big-fish.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
-  { slug: "the-christmas-story", source: "public/covers/christmas.png", box: { left: 20, top: 40, width: 1537, height: 1520 } },
+  { slug: "the-christmas-story", source: "public/play/puzzles/drive/the-christmas-story.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "the-wedding-at-cana", source: "public/play/puzzles/drive/the-wedding-at-cana.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "jesus-calms-the-storm", source: "public/play/puzzles/drive/jesus-calms-the-storm.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },
   { slug: "the-feeding-of-the-5000", source: "public/play/puzzles/drive/the-feeding-of-the-5000.jpg", box: { left: 0, top: 0, width: 1600, height: 1600 } },

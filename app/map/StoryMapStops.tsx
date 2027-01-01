@@ -21,26 +21,23 @@ export default function StoryMapStops() {
               <div>
                 <h3 id={`story-map-stop-title-${stop.id}`}>{stop.placeName}</h3>
                 <p className="story-map-place">{stop.modernLocation}</p>
+                {stop.mapNote ? <p className="story-map-map-note">{stop.mapNote}</p> : null}
               </div>
               <div className="story-map-stop-toolbar" data-stop-toolbar={stop.id} />
             </div>
             {stop.traditionalLabel ? (
               <p className="story-map-traditional">{stop.traditionalLabel}</p>
             ) : null}
-            <picture>
-              <source type="image/avif" srcSet={scene.avifSrcSet} sizes="(min-width: 768px) 26rem, 100vw" />
-              <img
-                className="story-map-scene"
-                src={scene.src}
-                srcSet={scene.srcSet}
-                sizes="(min-width: 768px) 26rem, 100vw"
-                alt={stop.sceneAlt}
-                width={scene.width}
-                height={scene.height}
-                loading="lazy"
-                decoding="async"
-              />
-            </picture>
+            <div
+              className="story-map-scene-slot"
+              data-scene-slot={stop.id}
+              data-scene-alt={stop.sceneAlt}
+              data-scene-src={scene.src}
+              data-scene-srcset={scene.srcSet}
+              data-scene-avif={scene.avifSrcSet}
+              data-scene-width={scene.width}
+              data-scene-height={scene.height}
+            />
             <p className="story-map-story">{stop.story}</p>
             <p className="story-map-ref">{stop.scripture}</p>
             <p className="story-map-wonder">I wonder: {stop.wonder}</p>

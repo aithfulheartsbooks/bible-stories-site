@@ -9,7 +9,6 @@ import SiteNav from "@/components/SiteNav";
 import type { Metadata } from "next";
 import { bookSeoDescription, bookSeoTitle } from "@/lib/book-seo";
 import { pageMetadata } from "@/lib/page-metadata";
-import { SHOW_BOOK_MAP_LINK, storyMapStop } from "@/lib/story-map";
 
 type Theme = {
   pageClass: string;
@@ -1134,14 +1133,6 @@ export default function BookPage({ params }: { params: { slug: string } }) {
             </div>
 
             <p className="mb-7 text-base leading-relaxed text-chestnut-soft sm:text-lg">{book.blurb}</p>
-
-            {SHOW_BOOK_MAP_LINK && storyMapStop(book.slug) ? (
-              <p className="mb-7">
-                <a href={`/map#${storyMapStop(book.slug)!.id}`} className="font-semibold text-terracotta underline">
-                  See this story on the Bible Story Map
-                </a>
-              </p>
-            ) : null}
 
             <BookPeek
               slug={book.slug}

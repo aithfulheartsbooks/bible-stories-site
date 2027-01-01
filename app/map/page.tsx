@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
 import { sitePaths } from "@/lib/site-routes";
@@ -8,18 +6,8 @@ import StoryMapStops from "./StoryMapStops";
 import "./map.css";
 
 function listInitialMapTileHrefs() {
-  const hrefs: string[] = [];
-  for (const zoom of [5, 6]) {
-    const zoomDir = path.join(process.cwd(), "public/map/tiles", String(zoom));
-    for (const x of fs.readdirSync(zoomDir).sort()) {
-      const xDir = path.join(zoomDir, x);
-      if (!fs.statSync(xDir).isDirectory()) continue;
-      for (const file of fs.readdirSync(xDir).sort()) {
-        if (file.endsWith(".webp")) hrefs.push(`/map/tiles/${zoom}/${x}/${file}`);
-      }
-    }
-  }
-  return hrefs;
+  // Opening view covers the painted map, so the LCP tiles are the center tiles.
+  return ["/map/tiles/5/19/12.webp", "/map/tiles/6/38/25.webp"];
 }
 
 const INITIAL_MAP_TILE_HREFS = listInitialMapTileHrefs();

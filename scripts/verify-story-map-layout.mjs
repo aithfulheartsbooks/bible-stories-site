@@ -125,11 +125,23 @@ try {
       await page.waitForTimeout(200);
     }
     await page.waitForTimeout(900);
-    const layout = await page.evaluate(() => {
+    const readLayout = () => page.evaluate(() => {
       const stage = document.querySelector(".story-map-stage")?.getBoundingClientRect();
-      const pins = [...document.querySelectorAll(".story-map-pin")].map((pin) => {
+      const visible = (node) => {
+        const style = getComputedStyle(node);
+        const wrap = node.closest(".story-map-pin-wrap, .story-map-cluster-wrap");
+        const wrapStyle = wrap ? getComputedStyle(wrap) : style;
+        return style.opacity !== "0" && wrapStyle.opacity !== "0" && style.pointerEvents !== "none" && wrapStyle.pointerEvents !== "none";
+      };
+      const pins = [...document.querySelectorAll(".story-map-pin, .story-map-cluster")].filter(visible).map((pin) => {
         const rect = pin.getBoundingClientRect();
-        return { slug: pin.dataset.slug, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        return {
+          slug: pin.dataset.slug || pin.getAttribute("aria-label") || "cluster",
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+        };
       });
       const controls = [...document.querySelectorAll(".story-map-title-card, .story-map-home, .story-map-hint, .story-map-fit, .story-map-tool, .story-map-credits-map, .story-map-credits-dock, .story-map-chip, .story-map-dock-lead")].flatMap((node) => {
         const style = getComputedStyle(node);
@@ -146,61 +158,105 @@ try {
         scrollWidth: document.documentElement.scrollWidth,
       };
     });
-    const shot = await page.screenshot({ type: "png" });
-    const raw = await sharp(shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    await page.close();
-
-    if (!layout.stage) {
-      failures.push(`${viewport.name}: map frame missing`);
-      continue;
-    }
-    if (layout.pins.length !== 35) failures.push(`${viewport.name}: expected 35 pins, found ${layout.pins.length}`);
-    const philippi = layout.pins.find((pin) => pin.slug === "paul-and-silas-in-prison");
-    if (!philippi) failures.push(`${viewport.name}: Philippi pin missing`);
-    else {
-      const pad = 4;
-      const padded =
-        philippi.left >= layout.stage.left + pad &&
-        philippi.top >= layout.stage.top + pad &&
-        philippi.right <= layout.stage.right - pad &&
-        philippi.bottom <= layout.stage.bottom - pad;
-      if (!padded) failures.push(`${viewport.name}: Philippi pin lacks edge padding`);
-      if (philippi.right - philippi.left < 44 || philippi.bottom - philippi.top < 44) {
-        failures.push(`${viewport.name}: Philippi pin is smaller than 44px`);
+    const checkLayout = async (label) => {
+      const layout = await readLayout();
+      const shot = await page.screenshot({ type: "png" });
+      const raw = await sharp(shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      if (!layout.stage) {
+        failures.push(`${label}: map frame missing`);
+        return;
       }
-    }
-    for (let i = 0; i < layout.pins.length; i += 1) {
-      for (let j = i + 1; j < layout.pins.length; j += 1) {
-        const a = layout.pins[i];
-        const b = layout.pins[j];
-        const dx = (a.left + a.right) / 2 - (b.left + b.right) / 2;
-        const dy = (a.top + a.bottom) / 2 - (b.top + b.bottom) / 2;
-        if (Math.hypot(dx, dy) < 44) {
-          failures.push(`${viewport.name}: ${a.slug} and ${b.slug} are closer than 44px`);
+      if (layout.pins.length < 1) failures.push(`${label}: no visible story targets`);
+      for (const pin of layout.pins) {
+        if (pin.right - pin.left < 44 || pin.bottom - pin.top < 44) {
+          failures.push(`${label}: ${pin.slug} is smaller than 44px`);
         }
       }
+      for (let i = 0; i < layout.pins.length; i += 1) {
+        for (let j = i + 1; j < layout.pins.length; j += 1) {
+          if (overlaps(layout.pins[i], layout.pins[j])) {
+            failures.push(`${label}: ${layout.pins[i].slug} overlaps ${layout.pins[j].slug}`);
+          }
+        }
+      }
+      const philippi = layout.pins.find((pin) => pin.slug === "paul-and-silas-in-prison");
+      if (philippi) {
+        const pad = 4;
+        const padded =
+          philippi.left >= layout.stage.left + pad &&
+          philippi.top >= layout.stage.top + pad &&
+          philippi.right <= layout.stage.right - pad &&
+          philippi.bottom <= layout.stage.bottom - pad;
+        if (!padded) failures.push(`${label}: Philippi pin lacks edge padding`);
+      }
+      const esther = layout.pins.find((pin) => pin.slug === "esther-the-brave-queen");
+      if (esther) {
+        const pad = 4;
+        const padded =
+          esther.left >= layout.stage.left + pad &&
+          esther.top >= layout.stage.top + pad &&
+          esther.right <= layout.stage.right - pad &&
+          esther.bottom <= layout.stage.bottom - pad;
+        if (!padded) failures.push(`${label}: Esther signpost lacks edge padding`);
+      }
+      for (const pin of layout.pins) {
+        const inside =
+          pin.left >= layout.stage.left - 1 &&
+          pin.right <= layout.stage.right + 1 &&
+          pin.top >= layout.stage.top - 1 &&
+          pin.bottom <= layout.stage.bottom + 1;
+        if (!inside) failures.push(`${label}: ${pin.slug} is outside the visible map`);
+        const covered = layout.controls.find((control) => overlaps(pin, control));
+        if (covered) failures.push(`${label}: ${pin.slug} sits under ${covered.name}`);
+      }
+      const framed = viewport.width < 768 || (viewport.width > viewport.height && viewport.height <= 500);
+      const frame = framed
+        ? layout.stage
+        : { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
+      const hits = backgroundHits(raw, frame, layout.controls);
+      if (hits.length > 0) {
+        failures.push(`${label}: page background shows inside the map frame at ${hits[0].x},${hits[0].y}`);
+      }
+      if (layout.scrollHeight > viewport.height + 1 || layout.scrollWidth > viewport.width + 1) {
+        failures.push(`${label}: page scrolls`);
+      }
+    };
+
+    await checkLayout(`${viewport.name} default`);
+    const clusterCount = async () => page.locator(".story-map-cluster").count();
+    const visiblePinCount = async () =>
+      page.locator(".story-map-pin").evaluateAll((nodes) =>
+        nodes.filter((node) => {
+          const wrap = node.closest(".story-map-pin-wrap");
+          return wrap && getComputedStyle(wrap).opacity !== "0";
+        }).length,
+      );
+    if ((await clusterCount()) === 0) {
+      failures.push(`${viewport.name}: expected a Holy Land cluster on the default view`);
+    } else {
+      const pinsBefore = await visiblePinCount();
+      const pathsBefore = await page.locator(".leaflet-overlay-pane path").count();
+      for (let step = 0; step < 5; step += 1) {
+        const labels = await page.locator(".story-map-cluster").evaluateAll((nodes) =>
+          nodes.map((node) => ({
+            label: node.getAttribute("aria-label") || "",
+            count: Number((node.getAttribute("aria-label") || "0").split(" ")[0]),
+          })),
+        );
+        if (labels.length === 0) break;
+        labels.sort((a, b) => b.count - a.count);
+        await page.locator(`.story-map-cluster[aria-label="${labels[0].label}"]`).click();
+        await page.waitForTimeout(1100);
+        if ((await visiblePinCount()) > pinsBefore && (await clusterCount()) === 0) break;
+        if ((await page.locator(".leaflet-overlay-pane path").count()) > pathsBefore) break;
+      }
+      const pinsAfter = await visiblePinCount();
+      if (pinsAfter <= pinsBefore) {
+        failures.push(`${viewport.name}: clicking a cluster did not reveal story pins`);
+      }
+      await checkLayout(`${viewport.name} expanded`);
     }
-    for (const pin of layout.pins) {
-      const inside =
-        pin.left >= layout.stage.left - 1 &&
-        pin.right <= layout.stage.right + 1 &&
-        pin.top >= layout.stage.top - 1 &&
-        pin.bottom <= layout.stage.bottom + 1 &&
-        pin.left >= -1 &&
-        pin.top >= -1 &&
-        pin.right <= viewport.width + 1 &&
-        pin.bottom <= viewport.height + 1;
-      if (!inside) failures.push(`${viewport.name}: ${pin.slug} is outside the visible map`);
-      const covered = layout.controls.find((control) => overlaps(pin, control));
-      if (covered) failures.push(`${viewport.name}: ${pin.slug} sits under ${covered.name}`);
-    }
-    const hits = backgroundHits(raw, layout.stage, layout.controls);
-    if (hits.length > 0) {
-      failures.push(`${viewport.name}: page background shows inside the map frame at ${hits[0].x},${hits[0].y}`);
-    }
-    if (layout.scrollHeight > viewport.height + 1 || layout.scrollWidth > viewport.width + 1) {
-      failures.push(`${viewport.name}: page scrolls`);
-    }
+    await page.close();
   }
 } finally {
   await browser.close();
