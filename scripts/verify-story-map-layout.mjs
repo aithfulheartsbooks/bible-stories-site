@@ -133,9 +133,24 @@ try {
         const wrapStyle = wrap ? getComputedStyle(wrap) : style;
         return style.opacity !== "0" && wrapStyle.opacity !== "0" && style.pointerEvents !== "none" && wrapStyle.pointerEvents !== "none";
       };
+      const map = document.querySelector(".story-map-canvas")?.storyMap;
+      const mapBox = document.querySelector(".story-map-canvas")?.getBoundingClientRect();
       const pins = [...document.querySelectorAll(".story-map-pin, .story-map-cluster")].filter(visible).map((pin) => {
         const rect = pin.getBoundingClientRect();
         const badge = pin.querySelector(".story-map-cluster-count")?.getBoundingClientRect();
+        let anchorDrift = null;
+        if (pin.classList.contains("story-map-cluster") && map && mapBox && pin.dataset.anchorLat && pin.dataset.anchorLng) {
+          const anchor = map.latLngToContainerPoint([Number(pin.dataset.anchorLat), Number(pin.dataset.anchorLng)]);
+          const size = map.getSize();
+          const half = Math.max(rect.width, rect.height) / 2 + 4;
+          const visibleAnchor = {
+            x: Math.min(size.x - half, Math.max(half, anchor.x)),
+            y: Math.min(size.y - half, Math.max(half, anchor.y)),
+          };
+          const cx = (rect.left + rect.right) / 2 - mapBox.left;
+          const cy = (rect.top + rect.bottom) / 2 - mapBox.top;
+          anchorDrift = Math.hypot(cx - visibleAnchor.x, cy - visibleAnchor.y);
+        }
         return {
           slug: pin.dataset.slug || pin.getAttribute("aria-label") || "cluster",
           cluster: pin.classList.contains("story-map-cluster"),
@@ -144,12 +159,18 @@ try {
             : 1,
           label: pin.getAttribute("aria-label") || "",
           badgeHeight: badge ? badge.height : 0,
+          region: pin.dataset.region || "",
+          members: (pin.dataset.cluster || "").split("|").filter(Boolean),
+          anchorDrift,
           left: rect.left,
           top: rect.top,
           right: rect.right,
           bottom: rect.bottom,
         };
       });
+      const pinRegions = Object.fromEntries(
+        [...document.querySelectorAll(".story-map-pin")].map((pin) => [pin.dataset.slug, pin.dataset.region || ""]),
+      );
       const controls = [...document.querySelectorAll(".story-map-title-card, .story-map-home, .story-map-hint, .story-map-fit, .story-map-tool, .story-map-credits-map, .story-map-credits-dock, .story-map-chip, .story-map-dock-lead")].flatMap((node) => {
         const style = getComputedStyle(node);
         if (style.display === "none" || style.visibility === "hidden") return [];
@@ -160,6 +181,7 @@ try {
       return {
         stage: stage ? { left: stage.left, top: stage.top, right: stage.right, bottom: stage.bottom } : null,
         pins,
+        pinRegions,
         controls,
         scrollHeight: document.documentElement.scrollHeight,
         scrollWidth: document.documentElement.scrollWidth,
@@ -247,8 +269,20 @@ try {
       if (pin.badgeHeight < 20) {
         failures.push(`${viewport.name} default: ${pin.label} count badge is smaller than 20px`);
       }
-      if (!/^\d+ stories near .+/.test(pin.label)) {
+      if (!/^\d+ stories in .+/.test(pin.label)) {
         failures.push(`${viewport.name} default: cluster name "${pin.label}" is not readable`);
+      }
+      const memberRegions = new Set(pin.members.map((slug) => opening.pinRegions[slug]).filter(Boolean));
+      if (memberRegions.size !== 1 || (pin.region && !memberRegions.has(pin.region))) {
+        failures.push(`${viewport.name} default: ${pin.label} mixes regions ${[...memberRegions].join(", ")}`);
+      }
+      if (pin.anchorDrift == null) {
+        failures.push(`${viewport.name} default: ${pin.label} is missing a region anchor`);
+      } else if (pin.anchorDrift > 64) {
+        failures.push(`${viewport.name} default: ${pin.label} is ${Math.round(pin.anchorDrift)}px from its region anchor`);
+      }
+      if (!pin.region) {
+        failures.push(`${viewport.name} default: ${pin.label} is missing a region`);
       }
     }
     if (!opening.pins.some((pin) => pin.slug === "esther-the-brave-queen")) {
@@ -308,6 +342,14 @@ try {
         failures.push(`${viewport.name}: clicking a cluster did not reveal story pins`);
       }
       await checkLayout(`${viewport.name} expanded`);
+      const expanded = await readLayout();
+      for (const pin of expanded.pins) {
+        if (!pin.cluster) continue;
+        const memberRegions = new Set(pin.members.map((slug) => expanded.pinRegions[slug]).filter(Boolean));
+        if (memberRegions.size !== 1 || (pin.region && !memberRegions.has(pin.region))) {
+          failures.push(`${viewport.name} expanded: ${pin.label} mixes regions ${[...memberRegions].join(", ")}`);
+        }
+      }
     }
     await page.close();
   }

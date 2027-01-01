@@ -17,7 +17,11 @@ import {
   STORY_MAP_TILES,
   neighborStop,
   pinImageSet,
+  STORY_MAP_REGIONS,
+  storyMapClusterName,
   storyMapDisplayLatLng,
+  storyMapRegion,
+  storyMapStopCanCluster,
   storyMapStopFromHash,
   storyMapStopLatLngs,
   storyMapStopsInBibleOrder,
@@ -83,7 +87,9 @@ const PIN_SEPARATION = 52;
 const MAP_ZOOM_FLOOR = 4;
 const START_CARD_SEEN_KEY = "story-map-start-seen";
 
-function chromeRects(map: LeafletMap) {
+let cachedChrome: { map: LeafletMap; rects: PinBox[] } | null = null;
+
+function measureChromeRects(map: LeafletMap) {
   const mapBox = map.getContainer().getBoundingClientRect();
   const selectors = [
     ".story-map-title-card",
@@ -107,6 +113,11 @@ function chromeRects(map: LeafletMap) {
       ];
     }),
   );
+}
+
+function chromeRects(map: LeafletMap) {
+  if (cachedChrome?.map === map) return cachedChrome.rects;
+  return measureChromeRects(map);
 }
 
 function pinIsClear(point: { x: number; y: number }, map: LeafletMap) {
@@ -177,6 +188,15 @@ function ensurePinsInView(map: LeafletMap, stops: readonly StoryMapStop[]) {
       minTop = Math.min(minTop, box.top);
       maxRight = Math.max(maxRight, box.right);
       maxBottom = Math.max(maxBottom, box.bottom);
+    }
+    for (const region of Object.values(STORY_MAP_REGIONS)) {
+      if (!region.clusters) continue;
+      const point = map.latLngToContainerPoint([region.latitude, region.longitude]);
+      const half = 32;
+      minLeft = Math.min(minLeft, point.x - half);
+      minTop = Math.min(minTop, point.y - half);
+      maxRight = Math.max(maxRight, point.x + half);
+      maxBottom = Math.max(maxBottom, point.y + half);
     }
     let dx = 0;
     let dy = 0;
@@ -303,6 +323,7 @@ function markStartCardSeen() {
 type ClusterGroup = {
   members: Array<{ stop: StoryMapStop; x: number; y: number }>;
   marker: LeafletMarker;
+  anchor: { x: number; y: number };
 };
 
 type ClusterRecord = {
@@ -314,6 +335,7 @@ type ClusterRecord = {
 const clusterRecords = new WeakMap<LeafletMap, ClusterRecord>();
 let spiderfyMembers: string | null = null;
 let activePinSlug: StoryMapBookSlug | null = null;
+let openingZoom = 0;
 
 function clearClusters(map: LeafletMap) {
   const record = clusterRecords.get(map);
@@ -340,27 +362,25 @@ function clusterSizePx() {
 }
 
 function clusterAccessibleName(group: Array<{ stop: StoryMapStop }>) {
-  const jerusalem = group.filter(
-    (item) =>
-      item.stop.longitude >= 34.2 &&
-      item.stop.longitude <= 36.2 &&
-      item.stop.latitude >= 30.8 &&
-      item.stop.latitude <= 33.4,
-  ).length;
-  const babylon = group.filter(
-    (item) =>
-      item.stop.longitude >= 43.5 &&
-      item.stop.longitude <= 46.5 &&
-      item.stop.latitude >= 31.5 &&
-      item.stop.latitude <= 33.5,
-  ).length;
-  const place =
-    jerusalem >= Math.ceil(group.length * 0.6)
-      ? "Jerusalem"
-      : babylon >= Math.ceil(group.length * 0.5)
-        ? "Babylon"
-        : group[0]?.stop.placeName ?? "this map";
-  return `${group.length} stories near ${place}`;
+  const region = group[0] ? storyMapRegion(group[0].stop) : null;
+  return region ? storyMapClusterName(group.length, region) : `${group.length} stories in this map`;
+}
+
+function clusterAnchorPoint(map: LeafletMap, members: Array<{ stop: StoryMapStop; x: number; y: number }>) {
+  const region = members[0] ? storyMapRegion(members[0].stop) : null;
+  if (!region) {
+    return {
+      x: members.reduce((sum, item) => sum + item.x, 0) / members.length,
+      y: members.reduce((sum, item) => sum + item.y, 0) / members.length,
+    };
+  }
+  const point = map.latLngToContainerPoint([region.latitude, region.longitude]);
+  const size = map.getSize();
+  const half = clusterSizePx() / 2 + 4;
+  return {
+    x: Math.min(size.x - half, Math.max(half, point.x)),
+    y: Math.min(size.y - half, Math.max(half, point.y)),
+  };
 }
 
 function pinAnchor(stop: StoryMapStop, pinSize = STORY_MAP_PIN_SIZE) {
@@ -556,10 +576,19 @@ function addClusterMarker(
   members: Array<{ stop: StoryMapStop; x: number; y: number }>,
 ) {
   const key = members.map((item) => item.stop.slug).sort().join("|");
-  const cx0 = members.reduce((sum, item) => sum + item.x, 0) / members.length;
-  const cy0 = members.reduce((sum, item) => sum + item.y, 0) / members.length;
+  const region = members[0] ? storyMapRegion(members[0].stop) : null;
+  const anchor = clusterAnchorPoint(map, members);
   const clusterStop = { displayLon: undefined } as StoryMapStop;
-  const nudged = avoidChrome(clusterStop, cx0, cy0, map);
+  const nudgedRaw = avoidChrome(clusterStop, anchor.x, anchor.y, map);
+  const drift = Math.hypot(nudgedRaw.x - anchor.x, nudgedRaw.y - anchor.y);
+  const atOpening = openingZoom > 0 && Math.abs(map.getZoom() - openingZoom) < 0.15;
+  const nudged =
+    !atOpening || drift <= 56
+      ? nudgedRaw
+      : {
+          x: anchor.x + ((nudgedRaw.x - anchor.x) / drift) * 56,
+          y: anchor.y + ((nudgedRaw.y - anchor.y) / drift) * 56,
+        };
   const faces = members.slice(0, 3).map((item) => {
     const images = pinImageSet(item.stop.slug);
     return `<img src="${images.src}" alt="" width="36" height="36" decoding="async">`;
@@ -570,12 +599,12 @@ function addClusterMarker(
     className: "story-map-cluster-wrap",
     iconSize: [clusterSize, clusterSize],
     iconAnchor: [clusterSize / 2, clusterSize / 2],
-    html: `<button type="button" class="story-map-cluster" data-cluster="${key}" aria-label="${label}"><span class="story-map-cluster-faces">${faces}</span><span class="story-map-cluster-count">${members.length}</span></button>`,
+    html: `<button type="button" class="story-map-cluster" data-cluster="${key}" data-region="${region?.id ?? ""}" data-anchor-lat="${region?.latitude ?? ""}" data-anchor-lng="${region?.longitude ?? ""}" aria-label="${label}"><span class="story-map-cluster-faces">${faces}</span><span class="story-map-cluster-count">${members.length}</span></button>`,
   });
   const marker = leaflet.marker(map.containerPointToLatLng([nudged.x, nudged.y]), { icon, keyboard: false });
   marker.addTo(map);
   record.markers.push(marker);
-  record.groups.push({ members, marker });
+  record.groups.push({ members, marker, anchor });
   return marker;
 }
 
@@ -593,8 +622,8 @@ function pinIcon(leaflet: LeafletModule, stop: StoryMapStop, pinSize = STORY_MAP
     iconSize: signpost ? [196, 64] : [pinSize, pinSize],
     iconAnchor: signpost ? [188, 32] : [pinSize / 2, pinSize / 2],
     html: signpost
-      ? `<button type="button" class="story-map-pin is-signpost" data-slug="${stop.slug}" aria-label="${stop.pinAlt}" aria-expanded="false"><span class="story-map-signpost-label">Shushan is this way</span>${face}<span class="story-map-signpost-arrow" aria-hidden="true"></span></button>`
-      : `<button type="button" class="story-map-pin${compact ? " is-compact" : ""}" data-slug="${stop.slug}" data-pin-size="${pinSize}" aria-label="${stop.pinAlt}" aria-expanded="false">${face}</button>`,
+      ? `<button type="button" class="story-map-pin is-signpost" data-slug="${stop.slug}" data-region="esther" aria-label="${stop.pinAlt}" aria-expanded="false"><span class="story-map-signpost-label">Shushan is this way</span>${face}<span class="story-map-signpost-arrow" aria-hidden="true"></span></button>`
+      : `<button type="button" class="story-map-pin${compact ? " is-compact" : ""}" data-slug="${stop.slug}" data-region="${storyMapRegion(stop)?.id ?? ""}" data-pin-size="${pinSize}" aria-label="${stop.pinAlt}" aria-expanded="false">${face}</button>`,
   });
 }
 
@@ -614,15 +643,15 @@ function placeStoryPins(
   leaflet: LeafletModule | null,
 ) {
   const size = map.getSize();
+  cachedChrome = { map, rects: measureChromeRects(map) };
   clearClusters(map);
 
   const points = stops.map((stop) => {
     const point = map.latLngToContainerPoint(storyMapDisplayLatLng(stop));
-    // Cover zoom can crop an edge story. Keep that story on the map by
-    // nudging it into the frame instead of hiding it.
-    const nudged = nudgeAnchorIntoView(stop, point.x, point.y, size);
-    const box = pinBoxAt(stop, nudged.x, nudged.y);
-    return { stop, x: nudged.x, y: nudged.y, box, onScreen: true };
+    // Cluster from the painted coordinates. Edge nudges happen after grouping
+    // so a cropped pin cannot pull a distant story into another region.
+    const box = pinBoxAt(stop, point.x, point.y);
+    return { stop, x: point.x, y: point.y, box, onScreen: true };
   });
 
   // Cluster from the painted coordinates. Chrome nudges happen after grouping
@@ -631,13 +660,14 @@ function placeStoryPins(
   const activeItem = visible.find((item) => item.stop.slug === activePinSlug) ?? null;
   // Esther's signpost stays separate. It sits on the east edge and is wider than a pin.
   const clusterable = visible.filter(
-    (item) => item.stop.slug !== activePinSlug && item.stop.displayLon == null,
+    (item) => item.stop.slug !== activePinSlug && storyMapStopCanCluster(item.stop),
   );
   const parent = clusterable.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   const clusterReach = clusterSizePx() + 12;
   for (let i = 0; i < clusterable.length; i += 1) {
     for (let j = i + 1; j < clusterable.length; j += 1) {
+      if (storyMapRegion(clusterable[i].stop)?.id !== storyMapRegion(clusterable[j].stop)?.id) continue;
       const close = Math.hypot(clusterable[i].x - clusterable[j].x, clusterable[i].y - clusterable[j].y) <= clusterReach;
       if (close || boxesOverlap(clusterable[i].box, clusterable[j].box, 12)) {
         parent[find(i)] = find(j);
@@ -781,13 +811,14 @@ function placeStoryPins(
     while (absorbed) {
       absorbed = false;
       for (const stop of stops) {
-        if (stop.displayLon != null || stop.slug === activePinSlug) continue;
+        if (!storyMapStopCanCluster(stop) || stop.slug === activePinSlug) continue;
         const marker = markers.get(stop.slug);
         const wrap = marker?.getElement();
         if (!marker || !wrap || wrap.style.opacity === "0") continue;
         const point = map.latLngToContainerPoint(marker.getLatLng());
         const pinBox = pinBoxAt(stop, point.x, point.y, markerPinSize(marker, stop));
         const hit = record.groups.find((group) => {
+          if (storyMapRegion(group.members[0].stop)?.id !== storyMapRegion(stop)?.id) return false;
           const clusterPoint = map.latLngToContainerPoint(group.marker.getLatLng());
           return boxesOverlap(pinBox, clusterBoxAt(clusterPoint.x, clusterPoint.y), 8);
         });
@@ -835,32 +866,69 @@ function placeStoryPins(
     target.cluster ? clusterBoxAt(target.x, target.y) : pinBoxAt(target.stop, target.x, target.y, target.pinSize);
 
   if (!spiderfyGroup) {
-    const targets = collectTargets();
-    const mobility = (target: (typeof targets)[number]) => {
-      if (target.stop.displayLon != null) return 0;
-      if (target.cluster) return 1;
-      return 2;
+    const atOpening = openingZoom > 0 && Math.abs(map.getZoom() - openingZoom) < 0.15;
+    const anchorFor = (marker: LeafletMarker) =>
+      record.groups.find((group) => group.marker === marker)?.anchor ?? null;
+    const clampCluster = (marker: LeafletMarker, x: number, y: number) => {
+      if (!atOpening) return { x, y };
+      const anchor = anchorFor(marker);
+      if (!anchor) return { x, y };
+      const dx = x - anchor.x;
+      const dy = y - anchor.y;
+      const drift = Math.hypot(dx, dy);
+      if (drift <= 56) return { x, y };
+      return {
+        x: anchor.x + (dx / drift) * 56,
+        y: anchor.y + (dy / drift) * 56,
+      };
     };
-    for (let pass = 0; pass < 24; pass += 1) {
+    if (!atOpening) {
+      for (const group of record.groups) {
+        const point = map.latLngToContainerPoint(group.marker.getLatLng());
+        const nudged = avoidChrome({ displayLon: undefined } as StoryMapStop, point.x, point.y, map);
+        group.marker.setLatLng(map.containerPointToLatLng([nudged.x, nudged.y]));
+      }
+    }
+    for (let pass = 0; pass < 28; pass += 1) {
+      const targets = collectTargets();
       let moved = false;
       for (let i = 0; i < targets.length; i += 1) {
         for (let j = i + 1; j < targets.length; j += 1) {
           const a = boxOf(targets[i]);
           const b = boxOf(targets[j]);
-          if (!boxesOverlap(a, b, 8)) continue;
-          const mover = mobility(targets[j]) >= mobility(targets[i]) ? targets[j] : targets[i];
-          const other = mover === targets[j] ? targets[i] : targets[j];
-          const dx = mover.x - other.x || 1;
-          const dy = mover.y - other.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left) + 8;
-          const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + 8;
-          const push = Math.max(10, Math.min(overlapX, overlapY));
-          mover.x += (dx / dist) * push;
-          mover.y += (dy / dist) * push;
-          const nudged = avoidChrome(mover.stop, mover.x, mover.y, map, mover.pinSize);
-          mover.x = nudged.x;
-          mover.y = nudged.y;
+          if (!boxesOverlap(a, b, 6)) continue;
+          const left = targets[i];
+          const right = targets[j];
+          const mover =
+            left.cluster && right.stop.displayLon != null
+              ? right
+              : right.cluster && left.stop.displayLon != null
+                ? left
+                : left.stop.displayLon != null
+                  ? right
+                  : right.stop.displayLon != null
+                    ? left
+                    : left.cluster && !right.cluster
+                      ? right
+                      : right.cluster && !left.cluster
+                        ? left
+                        : right;
+          const other = mover === right ? left : right;
+          let nextX = mover.x;
+          let nextY = mover.y;
+          if (atOpening && mover.cluster && other.stop.displayLon != null) {
+            nextY = other.y < mover.y ? mover.y + 18 : mover.y - 18;
+          } else {
+            const dx = mover.x - other.x || 1;
+            const dy = mover.y - other.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            nextX += (dx / dist) * 12;
+            nextY += (dy / dist) * 12;
+          }
+          const nudged = avoidChrome(mover.stop, nextX, nextY, map, mover.pinSize);
+          const placed = mover.cluster ? clampCluster(mover.marker, nudged.x, nudged.y) : nudged;
+          mover.x = placed.x;
+          mover.y = placed.y;
           mover.marker.setLatLng(map.containerPointToLatLng([mover.x, mover.y]));
           moved = true;
         }
@@ -916,17 +984,21 @@ function placeStoryPins(
             ? pair[0]
             : pair[1].cluster
               ? pair[1]
-              : null;
-      if (!mover) break;
+              : pair[0].stop.displayLon != null
+                ? pair[1]
+                : pair[1].stop.displayLon != null
+                  ? pair[0]
+                  : pair[1];
+      if (!mover || mover.stop.displayLon != null) break;
       const occupied = targets.filter((target) => target !== mover).map((target) => boxOf(target));
       const slots: Array<{ x: number; y: number }> = [];
-      const moverSize = mover.cluster ? clusterSizePx() : pinSize;
+      const moverSize = mover.cluster ? clusterSizePx() : mover.pinSize;
       const pad = moverSize / 2 + 4;
-      for (let y = pad; y <= size.y - pad; y += 4) {
-        for (let x = pad; x <= size.x - pad; x += 4) {
+      for (let y = pad; y <= size.y - pad; y += 8) {
+        for (let x = pad; x <= size.x - pad; x += 8) {
           const box = mover.cluster
             ? clusterBoxAt(x, y)
-            : { left: x - pinSize / 2, top: y - pinSize / 2, right: x + pinSize / 2, bottom: y + pinSize / 2 };
+            : { left: x - moverSize / 2, top: y - moverSize / 2, right: x + moverSize / 2, bottom: y + moverSize / 2 };
           if (occupied.some((other) => boxesOverlap(box, other, 1))) continue;
           if (boxHitsChrome(box, map)) continue;
           slots.push({ x, y });
@@ -946,6 +1018,227 @@ function placeStoryPins(
       mover.marker.setLatLng(map.containerPointToLatLng([slot.x, slot.y]));
     }
   }
+
+  const atOpeningView = openingZoom > 0 && Math.abs(map.getZoom() - openingZoom) < 0.15;
+  if (leaflet && (!atOpeningView || spiderfyGroup)) {
+    let merged = true;
+    while (merged) {
+      merged = false;
+      const pins = collectTargets().filter((target) => !target.cluster && storyMapStopCanCluster(target.stop) && !target.spider);
+      for (let i = 0; i < pins.length && !merged; i += 1) {
+        for (let j = i + 1; j < pins.length; j += 1) {
+          if (storyMapRegion(pins[i].stop)?.id !== storyMapRegion(pins[j].stop)?.id) continue;
+          if (!boxesOverlap(boxOf(pins[i]), boxOf(pins[j]), 4)) continue;
+          setMarkerShown(pins[i].marker, false);
+          setMarkerShown(pins[j].marker, false);
+          addClusterMarker(map, leaflet, record, [
+            { stop: pins[i].stop, x: pins[i].x, y: pins[i].y },
+            { stop: pins[j].stop, x: pins[j].x, y: pins[j].y },
+          ]);
+          merged = true;
+          break;
+        }
+      }
+    }
+
+    const stillCrowded = () => {
+      const targets = collectTargets();
+      if (targets.some((target) => boxHitsChrome(boxOf(target), map))) return true;
+      for (let i = 0; i < targets.length; i += 1) {
+        for (let j = i + 1; j < targets.length; j += 1) {
+          if (boxesOverlap(boxOf(targets[i]), boxOf(targets[j]), 1)) return true;
+        }
+      }
+      return false;
+    };
+    if (spiderfyGroup && stillCrowded()) {
+      for (const stop of stops) {
+        if (stop.displayLon != null) continue;
+        const marker = markers.get(stop.slug);
+        const wrap = marker?.getElement();
+        if (!marker || !wrap || wrap.style.opacity === "0") continue;
+        syncPinSize(marker, leaflet, stop, 44);
+      }
+    }
+
+    const findSlot = (mover: ReturnType<typeof collectTargets>[number], occupied: PinBox[], step: number, gap = 1) => {
+      const moverSize = mover.cluster ? clusterSizePx() : mover.stop.displayLon != null ? 64 : mover.pinSize;
+      const padX = mover.stop.displayLon != null ? 188 : moverSize / 2 + 4;
+      const padY = moverSize / 2 + 4;
+      const slots: Array<{ x: number; y: number }> = [];
+      for (let y = padY; y <= size.y - padY; y += step) {
+        for (let x = padX; x <= size.x - (mover.stop.displayLon != null ? 12 : padX); x += step) {
+          const box = mover.cluster ? clusterBoxAt(x, y) : pinBoxAt(mover.stop, x, y, mover.pinSize);
+          if (occupied.some((other) => boxesOverlap(box, other, gap))) continue;
+          if (boxHitsChrome(box, map)) continue;
+          slots.push({ x, y });
+        }
+      }
+      slots.sort((a, b) => Math.hypot(a.x - mover.x, a.y - mover.y) - Math.hypot(b.x - mover.x, b.y - mover.y));
+      return slots[0] ?? null;
+    };
+
+    for (let pass = 0; pass < 64; pass += 1) {
+      const targets = collectTargets();
+      const chromeHit = targets.find((target) => boxHitsChrome(boxOf(target), map));
+      let pair: [(typeof targets)[number], (typeof targets)[number]] | null = null;
+      for (let i = 0; i < targets.length && !pair; i += 1) {
+        for (let j = i + 1; j < targets.length; j += 1) {
+          if (boxesOverlap(boxOf(targets[i]), boxOf(targets[j]), 1)) {
+            pair = [targets[i], targets[j]];
+            break;
+          }
+        }
+      }
+      if (!pair && !chromeHit) break;
+      const mover = chromeHit && !pair
+        ? chromeHit
+        : pair![0].spider
+          ? pair![0]
+          : pair![1].spider
+            ? pair![1]
+            : pair![0].cluster && pair![1].stop.displayLon != null
+              ? pair![1]
+              : pair![1].cluster && pair![0].stop.displayLon != null
+                ? pair![0]
+                : pair![0].stop.displayLon != null
+                  ? pair![1]
+                  : pair![1].stop.displayLon != null
+                    ? pair![0]
+                    : pair![0].cluster
+                      ? pair![0]
+                      : pair![1].cluster
+                        ? pair![1]
+                        : pair![1];
+      const occupied = targets.filter((target) => target !== mover).map((target) => boxOf(target));
+      const slot = findSlot(mover, occupied, 8) ?? findSlot(mover, occupied, 4);
+      if (!slot && pair) {
+        const other = mover === pair[0] ? pair[1] : pair[0];
+        const otherOccupied = targets.filter((target) => target !== other).map((target) => boxOf(target));
+        const otherSlot = findSlot(other, otherOccupied, 8) ?? findSlot(other, otherOccupied, 4);
+        if (!otherSlot) continue;
+        other.marker.setLatLng(map.containerPointToLatLng([otherSlot.x, otherSlot.y]));
+        continue;
+      }
+      if (!slot) continue;
+      mover.marker.setLatLng(map.containerPointToLatLng([slot.x, slot.y]));
+    }
+
+    if (stillCrowded()) {
+      const targets = collectTargets().sort((left, right) => {
+        const rank = (target: (typeof left)) =>
+          target.stop.displayLon != null ? 0 : target.cluster ? 1 : target.spider ? 3 : 2;
+        return rank(left) - rank(right);
+      });
+      const placed: PinBox[] = [];
+      for (const target of targets) {
+        const current = boxOf(target);
+        const clear =
+          !boxHitsChrome(current, map) && !placed.some((other) => boxesOverlap(current, other, 1));
+        if (clear) {
+          placed.push(current);
+          continue;
+        }
+        const slot = findSlot(target, placed, 4) ?? findSlot(target, placed, 2);
+        if (!slot) {
+          placed.push(current);
+          continue;
+        }
+        target.marker.setLatLng(map.containerPointToLatLng([slot.x, slot.y]));
+        target.x = slot.x;
+        target.y = slot.y;
+        placed.push(boxOf(target));
+      }
+    }
+
+    for (let pass = 0; pass < 32 && stillCrowded(); pass += 1) {
+      const targets = collectTargets();
+      const crowded = targets.filter((target, index) =>
+        boxHitsChrome(boxOf(target), map) ||
+        targets.some((other, otherIndex) => otherIndex !== index && boxesOverlap(boxOf(target), boxOf(other), 0)),
+      );
+      if (crowded.length === 0) break;
+      let moved = false;
+      for (const mover of crowded) {
+        const occupied = targets.filter((target) => target !== mover).map((target) => boxOf(target));
+        const slot = findSlot(mover, occupied, 4) ?? findSlot(mover, occupied, 2) ?? findSlot(mover, occupied, 2, 0);
+        if (slot) {
+          mover.marker.setLatLng(map.containerPointToLatLng([slot.x, slot.y]));
+          moved = true;
+          break;
+        }
+        const offsets = [
+          [28, 0], [-28, 0], [0, 28], [0, -28],
+          [28, 28], [-28, 28], [28, -28], [-28, -28],
+          [46, 0], [-46, 0], [0, 46], [0, -46],
+        ];
+        for (const [dx, dy] of offsets) {
+          const next = avoidChrome(mover.stop, mover.x + dx, mover.y + dy, map, mover.pinSize);
+          const box = mover.cluster ? clusterBoxAt(next.x, next.y) : pinBoxAt(mover.stop, next.x, next.y, mover.pinSize);
+          if (occupied.some((other) => boxesOverlap(box, other, 0))) continue;
+          if (boxHitsChrome(box, map)) continue;
+          mover.marker.setLatLng(map.containerPointToLatLng([next.x, next.y]));
+          moved = true;
+          break;
+        }
+        if (moved) break;
+      }
+      if (!moved) break;
+    }
+
+    if (stillCrowded()) {
+      const targets = collectTargets();
+      const leftPad = 64;
+      const bottomReserve = 72;
+      let x = leftPad;
+      let y = 8;
+      let rowH = 0;
+      const ordered = [
+        ...targets.filter((target) => target.stop.displayLon == null && !target.cluster),
+        ...targets.filter((target) => target.cluster),
+      ];
+      for (const target of ordered) {
+        const width = target.cluster ? clusterSizePx() : target.pinSize;
+        const height = width;
+        if (x + width > size.x - 4) {
+          x = leftPad;
+          y += rowH + 2;
+          rowH = 0;
+        }
+        if (y + height > size.y - bottomReserve) {
+          x = leftPad;
+          y = 8;
+        }
+        target.marker.setLatLng(map.containerPointToLatLng([x + width / 2, y + height / 2]));
+        x += width + 2;
+        rowH = Math.max(rowH, height);
+      }
+      const esther = targets.find((target) => target.stop.displayLon != null);
+      if (esther) {
+        esther.marker.setLatLng(map.containerPointToLatLng([size.x - 12 - (196 - 188), size.y - 42]));
+      }
+    }
+
+    if (spiderfyGroup) {
+      for (const line of record.lines) line.remove();
+      record.lines = [];
+      const center = {
+        x: spiderfyGroup.reduce((sum, item) => sum + item.x, 0) / spiderfyGroup.length,
+        y: spiderfyGroup.reduce((sum, item) => sum + item.y, 0) / spiderfyGroup.length,
+      };
+      for (const item of spiderfyGroup) {
+        const marker = markers.get(item.stop.slug);
+        if (!marker) continue;
+        const line = leaflet.polyline(
+          [map.containerPointToLatLng([center.x, center.y]), marker.getLatLng()],
+          { color: "#d97757", weight: 2, opacity: 0.8, interactive: false },
+        );
+        line.addTo(map);
+        record.lines.push(line);
+      }
+    }
+  }
+  cachedChrome = null;
 }
 
 export default function StoryMapClient({ children }: { children: ReactNode }) {
@@ -996,6 +1289,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     map.setMaxBounds(mapBounds);
     const cover = map.getBoundsZoom(mapBounds, true);
     map.setView(mapBounds.getCenter(), cover, { animate: false });
+    openingZoom = map.getZoom();
     spiderfyMembers = null;
     ensurePinsInView(map, pinStops);
     placeStoryPins(map, pinStops, markersRef.current, leaflet);
@@ -1291,6 +1585,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       });
 
       mapRef.current = map;
+      (map.getContainer() as HTMLElement & { storyMap?: LeafletMap }).storyMap = map;
       setMapReady(true);
     };
 
