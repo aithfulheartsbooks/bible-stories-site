@@ -8,6 +8,7 @@ const expected = [
   ["/songs", "Songs"],
   ["/play", "Play"],
   ["/free-resources", "Free"],
+  ["/map", "Map"],
   ["/churches", "Churches"],
   ["/shop", "Shop"],
 ] as const;
@@ -43,6 +44,8 @@ test("each nav item is the only highlight on its route, including nested routes"
     { path: "/free-resources", label: "Free" },
     { path: "/free-resources/", label: "Free" },
     { path: "/free-resources/coloring-pages", label: "Free" },
+    { path: "/map", label: "Map" },
+    { path: "/map/", label: "Map" },
     { path: "/churches", label: "Churches" },
     { path: "/churches/share", label: "Churches" },
     { path: "/shop", label: "Shop" },

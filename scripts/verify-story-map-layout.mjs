@@ -119,6 +119,11 @@ try {
     const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height } });
     await page.goto(`${server.base}/map`, { waitUntil: "networkidle", timeout: 60000 });
     await page.waitForSelector(".story-map-page.is-map-ready .story-map-pin", { timeout: 30000 });
+    const close = page.locator(".story-map-close");
+    if (await close.count()) {
+      await close.click();
+      await page.waitForTimeout(200);
+    }
     await page.waitForTimeout(900);
     const layout = await page.evaluate(() => {
       const stage = document.querySelector(".story-map-stage")?.getBoundingClientRect();
@@ -149,7 +154,32 @@ try {
       failures.push(`${viewport.name}: map frame missing`);
       continue;
     }
-    if (layout.pins.length !== 3) failures.push(`${viewport.name}: expected 3 pins, found ${layout.pins.length}`);
+    if (layout.pins.length !== 35) failures.push(`${viewport.name}: expected 35 pins, found ${layout.pins.length}`);
+    const philippi = layout.pins.find((pin) => pin.slug === "paul-and-silas-in-prison");
+    if (!philippi) failures.push(`${viewport.name}: Philippi pin missing`);
+    else {
+      const pad = 4;
+      const padded =
+        philippi.left >= layout.stage.left + pad &&
+        philippi.top >= layout.stage.top + pad &&
+        philippi.right <= layout.stage.right - pad &&
+        philippi.bottom <= layout.stage.bottom - pad;
+      if (!padded) failures.push(`${viewport.name}: Philippi pin lacks edge padding`);
+      if (philippi.right - philippi.left < 44 || philippi.bottom - philippi.top < 44) {
+        failures.push(`${viewport.name}: Philippi pin is smaller than 44px`);
+      }
+    }
+    for (let i = 0; i < layout.pins.length; i += 1) {
+      for (let j = i + 1; j < layout.pins.length; j += 1) {
+        const a = layout.pins[i];
+        const b = layout.pins[j];
+        const dx = (a.left + a.right) / 2 - (b.left + b.right) / 2;
+        const dy = (a.top + a.bottom) / 2 - (b.top + b.bottom) / 2;
+        if (Math.hypot(dx, dy) < 44) {
+          failures.push(`${viewport.name}: ${a.slug} and ${b.slug} are closer than 44px`);
+        }
+      }
+    }
     for (const pin of layout.pins) {
       const inside =
         pin.left >= layout.stage.left - 1 &&

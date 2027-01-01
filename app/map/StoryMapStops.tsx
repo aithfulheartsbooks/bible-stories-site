@@ -24,7 +24,7 @@ export default function StoryMapStops() {
               </div>
               <div className="story-map-stop-toolbar" data-stop-toolbar={stop.id} />
             </div>
-            {stop.traditionalSite && stop.traditionalLabel ? (
+            {stop.traditionalLabel ? (
               <p className="story-map-traditional">{stop.traditionalLabel}</p>
             ) : null}
             <picture>
@@ -45,9 +45,15 @@ export default function StoryMapStops() {
             <p className="story-map-ref">{stop.scripture}</p>
             <p className="story-map-wonder">I wonder: {stop.wonder}</p>
             <div className="story-map-actions">
-              <a className="story-map-primary" href={`/book/${stop.slug}`}>
-                {storyMapBookAnchorText(stop.slug)}
-              </a>
+              {stop.startCard ? (
+                <a className="story-map-primary" href="/map#adam-and-eve">
+                  Start the journey
+                </a>
+              ) : (
+                <a className="story-map-primary" href={`/book/${stop.slug}`}>
+                  {storyMapBookAnchorText(stop.slug)}
+                </a>
+              )}
               {stop.printableHref && stop.printableLabel ? (
                 <a className="story-map-secondary" href={stop.printableHref}>
                   {stop.printableLabel}

@@ -5,7 +5,7 @@
  * Default source: public/map/source/bible-lands.webp
  * Real art:      node scripts/build-map-tiles.mjs --source path/to/illustration.webp
  *
- * Bounds are lon 24E–47.04E, lat 24N–42N. Each XYZ tile is written as a
+ * Bounds come from data/story-map-bounds.ts. Each XYZ tile is written as a
  * 512px WebP (2x) under public/map/tiles/{z}/{x}/{y}.webp so retina phones stay
  * sharp while Leaflet still lays tiles out on a 256 CSS-pixel grid.
  */
@@ -16,7 +16,16 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BOUNDS = { west: 24, south: 24, east: 47.04, north: 42 };
+const boundsSource = fs.readFileSync(path.join(ROOT, "data/story-map-bounds.ts"), "utf8");
+const BOUNDS = {
+  west: Number(boundsSource.match(/west:\s*([0-9.]+)/)?.[1]),
+  south: Number(boundsSource.match(/south:\s*([0-9.]+)/)?.[1]),
+  east: Number(boundsSource.match(/east:\s*([0-9.]+)/)?.[1]),
+  north: Number(boundsSource.match(/north:\s*([0-9.]+)/)?.[1]),
+};
+if ([BOUNDS.west, BOUNDS.south, BOUNDS.east, BOUNDS.north].some((value) => !Number.isFinite(value))) {
+  throw new Error("Could not read story-map bounds from data/story-map-bounds.ts");
+}
 const MIN_ZOOM = 5;
 const MAX_ZOOM = 8;
 const TILE = 256;

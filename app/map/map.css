@@ -1,7 +1,7 @@
 .story-map-page {
   position: relative;
   min-height: 100dvh;
-  background: #7eb0c4;
+  background: #f7efdd;
   color: #5a3d2b;
 }
 
@@ -84,7 +84,12 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 
 .story-map-stage {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  width: min(100vw, calc(100dvh * var(--story-map-aspect)));
+  height: min(100dvh, calc(100vw / var(--story-map-aspect)));
+  overflow: hidden;
+  transform: translate(-50%, -50%);
 }
 
 .story-map-dock,
@@ -495,6 +500,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 }
 
 .story-map-hint {
+  display: none;
   position: absolute;
   z-index: 19;
   left: 0.7rem;
@@ -565,12 +571,20 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-stage {
     position: relative;
     inset: auto;
+    left: auto;
+    top: auto;
     flex: 0 0 auto;
     width: 100%;
-    height: max(calc(100vw / var(--story-map-aspect)), min(calc(100vw * 1.18), calc(100dvh - 17.75rem)));
+    height: calc(100vw / var(--story-map-aspect));
     min-height: calc(100vw / var(--story-map-aspect));
-    overflow: hidden;
+    overflow: visible;
+    transform: none;
     background: #f7efdd;
+  }
+
+  .story-map-canvas,
+  .story-map-poster {
+    overflow: hidden;
   }
 
   .story-map-tools {
@@ -601,15 +615,16 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-tool-place {
     position: absolute;
     right: 0.55rem;
-    bottom: 3.35rem;
+    top: calc(100% + 0.4rem);
+    bottom: auto;
     left: auto;
-    top: auto;
   }
 
   .story-map-fit {
-    left: auto;
-    right: 0.55rem;
-    bottom: 0.55rem;
+    left: 0.55rem;
+    right: auto;
+    top: calc(100% + 0.4rem);
+    bottom: auto;
   }
 
   .story-map-dock {
@@ -619,7 +634,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     flex-direction: column;
     justify-content: flex-end;
     gap: 0.35rem;
-    padding: 0.45rem 0.7rem max(0.45rem, env(safe-area-inset-bottom));
+    padding: 3.3rem 0.7rem max(0.45rem, env(safe-area-inset-bottom));
     background: #f7efdd;
   }
 
@@ -640,14 +655,18 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-chips {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
     gap: 0.45rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.2rem;
   }
 
   .story-map-chip {
     display: flex;
     min-height: 44px;
+    flex: 0 0 6.4rem;
     flex-direction: column;
     align-items: center;
     gap: 0.2rem;
@@ -657,6 +676,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     padding: 0.45rem 0.3rem 0.5rem;
     color: #5a3d2b;
     box-shadow: 0 8px 18px rgba(90, 61, 43, 0.1);
+    scroll-snap-align: start;
   }
 
   .story-map-chip-face {
@@ -807,11 +827,14 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-stage {
     position: relative;
     inset: auto;
+    left: auto;
+    top: auto;
     grid-column: 1;
     grid-row: 1 / -1;
     width: auto;
     height: 100%;
-    overflow: hidden;
+    overflow: visible;
+    transform: none;
   }
 
   .story-map-top {
@@ -855,7 +878,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     flex-direction: column;
     justify-content: flex-end;
     gap: 0.35rem;
-    padding: 0.35rem 0.65rem 0.45rem;
+    padding: 16.6rem 0.65rem 0.45rem;
     background: #f7efdd;
   }
 
@@ -876,9 +899,11 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-chips {
-    display: grid;
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 0.35rem;
+    overflow-y: auto;
+    min-height: 0;
   }
 
   .story-map-chip {
@@ -939,14 +964,14 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-tools {
-    top: 0.55rem;
-    left: 0.55rem;
+    top: 3.4rem;
+    left: calc(100% + 0.55rem);
+    right: auto;
+    width: max-content;
   }
 
-  .story-map-fit {
-    left: 0.55rem;
-    right: auto;
-    bottom: 0.55rem;
+  .story-map-tool-place {
+    position: static;
   }
 
   .story-map-title-card p,
@@ -963,9 +988,11 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-fit {
-    left: 0.55rem;
+    left: calc(100% + 0.55rem);
     right: auto;
-    bottom: 0.55rem;
+    top: 13.6rem;
+    bottom: auto;
+    white-space: nowrap;
   }
 
   .story-map-card {
@@ -1000,20 +1027,21 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-tools {
-    top: 3.5rem;
+    top: 3.4rem;
+    left: calc(100% + 0.55rem);
+    right: auto;
     bottom: auto;
   }
 
   .story-map-fit {
-    bottom: 0.8rem;
+    left: calc(100% + 0.55rem);
+    top: 13.6rem;
+    bottom: auto;
+    white-space: nowrap;
   }
 
   .story-map-scene {
     max-height: 7.4rem;
-  }
-
-  .story-map-fit {
-    bottom: 0.8rem;
   }
 }
 

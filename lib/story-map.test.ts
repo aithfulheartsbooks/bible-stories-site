@@ -6,6 +6,8 @@ import { books } from "@/app/books";
 import { resources } from "@/app/resources";
 import {
   STORY_MAP_BOOK_SLUGS,
+  STORY_MAP_PIN_STOPS,
+  STORY_MAP_START_STOP,
   STORY_MAP_STOP_IDS,
   STORY_MAP_STOPS,
 } from "@/data/story-map-stops";
@@ -13,7 +15,9 @@ import { sitemapXml } from "@/lib/sitemap";
 import { siteNavItems } from "@/lib/site-nav";
 import {
   EOX_S2CLOUDLESS_2016_URL,
+  SHOW_BOOK_MAP_LINK,
   STORY_MAP_ATTRIBUTION,
+  STORY_MAP_BOUNDS,
   STORY_MAP_FRAME_ASPECT,
   STORY_MAP_PIN_HIT_MIN,
   STORY_MAP_PIN_SIZE,
@@ -31,12 +35,15 @@ import { SITE_ORIGIN } from "@/lib/site-routes";
 
 const root = process.cwd();
 
-test("story map stops use the exact Phase 1 copy and matching books", () => {
-  assert.deepEqual([...STORY_MAP_BOOK_SLUGS], [
-    "noah-and-gods-big-promise",
-    "moses-and-the-red-sea",
-    "daniel-and-the-lions",
-  ]);
+test("story map stops use Growth's journey copy and matching books", () => {
+  assert.equal(STORY_MAP_BOOK_SLUGS.length, 36);
+  assert.equal(STORY_MAP_BOOK_SLUGS[0], "the-creation-story");
+  assert.equal(STORY_MAP_BOOK_SLUGS[1], "adam-and-eve-in-the-garden");
+  assert.equal(STORY_MAP_BOOK_SLUGS[35], "the-armor-of-god");
+  assert.equal(STORY_MAP_START_STOP.pin, false);
+  assert.equal(STORY_MAP_START_STOP.startCard, true);
+  assert.equal(STORY_MAP_START_STOP.placeName, "In the beginning");
+  assert.equal(STORY_MAP_PIN_STOPS.length, 35);
 
   const noah = STORY_MAP_STOPS["noah-and-gods-big-promise"];
   assert.equal(noah.placeName, "Mount Ararat");
@@ -71,11 +78,37 @@ test("story map stops use the exact Phase 1 copy and matching books", () => {
   );
   assert.equal(daniel.wonder, "What would you like to talk to God about today?");
 
+  const adam = STORY_MAP_STOPS["adam-and-eve-in-the-garden"];
+  assert.equal(adam.placeName, "The Garden of Eden");
+  assert.equal(adam.traditionalLabel, "traditional site; exact place unknown");
+  assert.equal(
+    adam.story,
+    "God planted a beautiful garden and gave it to Adam and Eve to care for. They walked with God and named the animals. When they disobeyed and hid, God still came looking for them. He loved them and promised to make things right one day.",
+  );
+
+  const lostSheep = STORY_MAP_STOPS["the-lost-sheep"];
+  assert.equal(lostSheep.placeName, "Where Jesus told this story");
+  const prodigal = STORY_MAP_STOPS["the-prodigal-son"];
+  assert.equal(prodigal.placeName, "Where Jesus told this story");
+
+  const esther = STORY_MAP_STOPS["esther-the-brave-queen"];
+  assert.equal(esther.clampedToMapEdge, true);
+  assert.equal(esther.trueLongitude, 48.25778);
+  assert.equal(esther.longitude < STORY_MAP_BOUNDS.east, true);
+
+  const philippi = STORY_MAP_STOPS["paul-and-silas-in-prison"];
+  assert.equal(philippi.longitude, 24.29);
+  assert.equal(philippi.trueLongitude, 24.29);
+  assert.equal(philippi.longitude > STORY_MAP_BOUNDS.west, true);
+  assert.equal(philippi.latitude < STORY_MAP_BOUNDS.north, true);
+
   for (const slug of STORY_MAP_BOOK_SLUGS) {
     const book = books.find((item) => item.slug === slug);
     assert.ok(book, slug);
     assert.equal(book?.status, "available");
-    assert.equal(stopIsInsideMapBounds(STORY_MAP_STOPS[slug]), true, slug);
+    if (STORY_MAP_STOPS[slug].pin) {
+      assert.equal(stopIsInsideMapBounds(STORY_MAP_STOPS[slug]), true, slug);
+    }
     const printable = STORY_MAP_STOPS[slug].printableHref;
     assert.ok(printable);
     assert.equal(fs.existsSync(path.join(root, "public", printable!.replace(/^\//, ""))), true, printable!);
@@ -87,10 +120,11 @@ test("story map stops use the exact Phase 1 copy and matching books", () => {
 });
 
 test("each stop has a stable short hash id for /map#id deep links", () => {
-  assert.deepEqual([...STORY_MAP_STOP_IDS], ["noah", "moses", "daniel"]);
+  assert.equal(STORY_MAP_STOP_IDS.length, 36);
   assert.equal(STORY_MAP_STOPS["noah-and-gods-big-promise"].id, "noah");
   assert.equal(STORY_MAP_STOPS["moses-and-the-red-sea"].id, "moses");
   assert.equal(STORY_MAP_STOPS["daniel-and-the-lions"].id, "daniel");
+  assert.equal(STORY_MAP_STOPS["the-creation-story"].id, "creation");
   assert.equal(
     new Set(STORY_MAP_BOOK_SLUGS.map((slug) => STORY_MAP_STOPS[slug].id)).size,
     STORY_MAP_BOOK_SLUGS.length,
@@ -99,6 +133,7 @@ test("each stop has a stable short hash id for /map#id deep links", () => {
   assert.equal(storyMapStopFromHash("#noah")?.slug, "noah-and-gods-big-promise");
   assert.equal(storyMapStopFromHash("moses")?.slug, "moses-and-the-red-sea");
   assert.equal(storyMapStopFromHash("#daniel")?.placeName, "Babylon");
+  assert.equal(storyMapStopFromHash("#creation")?.startCard, true);
   assert.equal(storyMapStopFromHash(""), null);
   assert.equal(storyMapStopFromHash("#"), null);
   assert.equal(storyMapStopFromHash("#Noah"), null);
@@ -117,15 +152,18 @@ test("each stop has a stable short hash id for /map#id deep links", () => {
   assert.match(client, /storyMapUrlWithStopHash/);
   assert.doesNotMatch(client, /history\.pushState/);
   assert.match(client, /hashchange/);
+  assert.match(client, /STORY_MAP_START_STOP/);
+  assert.match(client, /Start the journey|startCard/);
 });
 
-test("Bible-order neighbors walk Noah, Moses, then Daniel", () => {
+test("journey neighbors walk Creation through Armor of God", () => {
   const order = storyMapStopsInBibleOrder().map((stop) => stop.slug);
   assert.deepEqual(order, [...STORY_MAP_BOOK_SLUGS]);
-  assert.equal(neighborStop("noah-and-gods-big-promise", "back"), null);
-  assert.equal(neighborStop("noah-and-gods-big-promise", "next")?.slug, "moses-and-the-red-sea");
-  assert.equal(neighborStop("moses-and-the-red-sea", "next")?.slug, "daniel-and-the-lions");
-  assert.equal(neighborStop("daniel-and-the-lions", "next"), null);
+  assert.equal(neighborStop("the-creation-story", "back"), null);
+  assert.equal(neighborStop("the-creation-story", "next")?.slug, "adam-and-eve-in-the-garden");
+  assert.equal(neighborStop("adam-and-eve-in-the-garden", "back")?.slug, "the-creation-story");
+  assert.equal(neighborStop("noah-and-gods-big-promise", "next")?.slug, "tower-of-babel");
+  assert.equal(neighborStop("the-armor-of-god", "next"), null);
 });
 
 test("each stop is server-rendered with crawlable story text and a real book link", () => {
@@ -140,6 +178,7 @@ test("each stop is server-rendered with crawlable story text and a real book lin
   assert.match(stops, /stop\.scripture/);
   assert.match(stops, /I wonder:/);
   assert.match(stops, /href=\{`\/book\/\$\{stop\.slug\}`\}/);
+  assert.match(stops, /Start the journey/);
   assert.match(stops, /storyMapBookAnchorText/);
   assert.doesNotMatch(client, /Read the whole story/);
   assert.doesNotMatch(client, /stop\.story/);
@@ -153,18 +192,22 @@ test("each stop is server-rendered with crawlable story text and a real book lin
   }
 });
 
-test("sitemap and nav exclude /map, and the page is noindex", () => {
+test("sitemap and nav include /map, and the page is indexable", () => {
   const xml = sitemapXml();
-  assert.equal(xml.includes(`${SITE_ORIGIN}/map`), false);
-  assert.equal(xml.includes("/map<"), false);
+  assert.equal(xml.includes(`${SITE_ORIGIN}/map`), true);
   assert.equal(
-    siteNavItems.some((item) => item.href === "/map"),
-    false,
+    siteNavItems.some((item) => item.href === "/map" && item.label === "Map"),
+    true,
   );
   const page = fs.readFileSync(path.join(root, "app/map/page.tsx"), "utf8");
-  assert.match(page, /index:\s*false/);
-  assert.match(page, /follow:\s*false/);
+  assert.doesNotMatch(page, /index:\s*false/);
+  assert.doesNotMatch(page, /follow:\s*false/);
   assert.match(page, /pageMetadata\(/);
+  const bookPage = fs.readFileSync(path.join(root, "app/book/[slug]/page.tsx"), "utf8");
+  assert.equal(SHOW_BOOK_MAP_LINK, false);
+  assert.match(bookPage, /SHOW_BOOK_MAP_LINK/);
+  const free = fs.readFileSync(path.join(root, "app/free-resources/page.tsx"), "utf8");
+  assert.match(free, /href="\/map"/);
 });
 
 test("satellite tiles stay on the commercial 2016 EOX layer", () => {
@@ -182,6 +225,9 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
     minZoom: number;
     bounds: { west: number; south: number; east: number; north: number };
   };
+  const boundsSource = fs.readFileSync(path.join(root, "data/story-map-bounds.ts"), "utf8");
+  assert.match(boundsSource, /east:\s*47\.04/);
+  assert.deepEqual(STORY_MAP_BOUNDS, { west: 24, south: 24, east: 47.04, north: 42 });
   assert.equal(manifest.placeholder, false);
   assert.equal(manifest.tilePixelSize, 512);
   assert.equal(manifest.minZoom, 5);
@@ -197,10 +243,10 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.equal(STORY_MAP_TILES.maxZoom, 7);
   assert.equal(STORY_MAP_PIN_SIZE >= STORY_MAP_PIN_HIT_MIN, true);
   assert.equal(STORY_MAP_PIN_HIT_MIN, 44);
-  assert.equal(storyMapStopLatLngs().length, 3);
+  assert.equal(storyMapStopLatLngs().length, 35);
   const client = fs.readFileSync(path.join(root, "app/map/StoryMapClient.tsx"), "utf8");
   const css = fs.readFileSync(path.join(root, "app/map/map.css"), "utf8");
-  assert.match(client, /fitBounds/);
+  assert.match(client, /getBoundsZoom/);
   assert.match(client, /storyMapStopLatLngs/);
   assert.match(client, /See the whole map/);
   assert.match(client, /onClick=\{fitStoryBounds\}/);
@@ -209,9 +255,13 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(client, /openStop\(stop\)/);
   assert.equal(STORY_MAP_PORTRAIT_QUERY, "(max-width: 767px) and (orientation: portrait)");
   assert.equal(STORY_MAP_FRAME_ASPECT > 1 && STORY_MAP_FRAME_ASPECT < 1.2, true);
-  assert.match(css, /100vw \* 1\.18/);
+  assert.match(css, /100vw \/ var\(--story-map-aspect\)/);
+  assert.match(client, /placeStoryPins/);
+  assert.match(client, /PIN_RADIUS \+ 4/);
+  assert.match(client, /story-map-start-seen/);
   assert.match(css, /story-map-dock-main/);
   assert.match(css, /#f7efdd/);
+  assert.match(css, /overflow-x:\s*auto/);
   assert.doesNotMatch(client, /matches \? 8 : 7/);
   assert.match(css, /min-width:\s*44px/);
   assert.match(css, /min-height:\s*44px/);

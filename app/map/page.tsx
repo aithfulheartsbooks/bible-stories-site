@@ -28,11 +28,7 @@ export const metadata: Metadata = pageMetadata({
   path: sitePaths.map,
   title: "Bible Story Map | Bible Stories for Little Hearts",
   description:
-    "A kids' story map of Bible lands. Visit Noah, Moses, and Daniel, then read the whole picture book.",
-  robots: {
-    index: false,
-    follow: false,
-  },
+    "A kids' story map of Bible lands. Start with Creation, then visit 35 story stops and read the whole picture book.",
 });
 
 export default function StoryMapPage() {

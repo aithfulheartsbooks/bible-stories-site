@@ -16,6 +16,7 @@ export const siteNavItems: readonly SiteNavItem[] = [
   { href: "/songs", label: "Songs", match: "prefix" },
   { href: "/play", label: "Play", match: "prefix", liveOnly: true },
   { href: "/free-resources", label: "Free", match: "prefix" },
+  { href: "/map", label: "Map", match: "prefix" },
   { href: "/churches", label: "Churches", match: "prefix" },
   { href: "/shop", label: "Shop", match: "prefix" },
 ];

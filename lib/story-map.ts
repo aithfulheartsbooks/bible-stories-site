@@ -1,5 +1,8 @@
+import { STORY_MAP_BOUNDS as BOUNDS } from "@/data/story-map-bounds";
 import {
   STORY_MAP_BOOK_SLUGS,
+  STORY_MAP_PIN_STOPS,
+  STORY_MAP_START_STOP,
   STORY_MAP_STOP_IDS,
   STORY_MAP_STOP_LIST,
   STORY_MAP_STOPS,
@@ -10,12 +13,12 @@ import {
 
 export const STORY_MAP_PATH = "/map";
 
-export const STORY_MAP_BOUNDS = {
-  west: 24,
-  south: 24,
-  east: 47.04,
-  north: 42,
-} as const;
+/** Book-page "See this story on the map" line. Held off until Growth's Jan 18 test. */
+export const SHOW_BOOK_MAP_LINK = false;
+
+export const STORY_MAP_BOUNDS = BOUNDS;
+
+export { STORY_MAP_PIN_STOPS, STORY_MAP_START_STOP };
 
 function mercatorY(latitude: number) {
   const rad = (latitude * Math.PI) / 180;
@@ -97,8 +100,12 @@ export function storyMapStopsInBibleOrder(): readonly StoryMapStop[] {
   return STORY_MAP_STOP_LIST;
 }
 
+export function storyMapPinStops(): readonly StoryMapStop[] {
+  return STORY_MAP_PIN_STOPS;
+}
+
 export function storyMapStopLatLngs(
-  stops: readonly StoryMapStop[] = STORY_MAP_STOP_LIST,
+  stops: readonly StoryMapStop[] = STORY_MAP_PIN_STOPS,
 ): Array<[number, number]> {
   return stops.map((stop) => [stop.latitude, stop.longitude]);
 }
@@ -120,9 +127,42 @@ export function pinImageSet(slug: StoryMapBookSlug) {
 }
 
 const SCENE_SIZE: Record<StoryMapBookSlug, { width: number; height: number }> = {
+  "the-creation-story": { width: 1440, height: 1440 },
+  "adam-and-eve-in-the-garden": { width: 1440, height: 1440 },
   "noah-and-gods-big-promise": { width: 1440, height: 1402 },
+  "tower-of-babel": { width: 1440, height: 1440 },
+  "josephs-colorful-coat": { width: 1440, height: 1440 },
+  "the-birth-of-moses": { width: 1440, height: 1440 },
   "moses-and-the-red-sea": { width: 1440, height: 1134 },
+  "joshua-and-jericho": { width: 1440, height: 1440 },
+  "gideons-tiny-army": { width: 1440, height: 1440 },
+  "ruth-and-naomi": { width: 1440, height: 1440 },
+  "hannahs-prayer-and-young-samuel": { width: 1440, height: 1440 },
+  "david-and-the-giant": { width: 1440, height: 1440 },
+  "solomon-and-wisdom": { width: 1440, height: 1440 },
+  "elijah-and-the-still-small-voice": { width: 1440, height: 1440 },
+  "elisha-and-the-widows-oil": { width: 1440, height: 1440 },
+  "nehemiah-builds-the-wall": { width: 1440, height: 1440 },
+  "esther-the-brave-queen": { width: 1440, height: 1440 },
+  "the-fiery-furnace": { width: 1440, height: 1440 },
   "daniel-and-the-lions": { width: 1440, height: 1440 },
+  "jonah-and-the-big-fish": { width: 1440, height: 1440 },
+  "the-christmas-story": { width: 1440, height: 1424 },
+  "the-wedding-at-cana": { width: 1440, height: 1440 },
+  "jesus-calms-the-storm": { width: 1440, height: 1440 },
+  "the-feeding-of-the-5000": { width: 1440, height: 1440 },
+  "jesus-walks-on-water": { width: 1440, height: 1440 },
+  "the-lost-sheep": { width: 1440, height: 1440 },
+  "the-good-samaritan": { width: 1440, height: 1440 },
+  "the-prodigal-son": { width: 1440, height: 1440 },
+  "jesus-welcomes-children": { width: 1440, height: 1440 },
+  zacchaeus: { width: 1440, height: 1440 },
+  "lazarus-comes-out": { width: 1440, height: 1440 },
+  "the-easter-story": { width: 1440, height: 1440 },
+  "pentecost-the-holy-spirit-comes": { width: 1440, height: 1440 },
+  "saul-becomes-paul": { width: 1440, height: 1440 },
+  "paul-and-silas-in-prison": { width: 1440, height: 1440 },
+  "the-armor-of-god": { width: 1440, height: 1440 },
 };
 
 export function sceneImageSet(slug: StoryMapBookSlug) {

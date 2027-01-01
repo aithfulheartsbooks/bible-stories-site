@@ -12,6 +12,8 @@ import {
   STORY_MAP_LANDSCAPE_QUERY,
   STORY_MAP_PIN_SIZE,
   STORY_MAP_PORTRAIT_QUERY,
+  STORY_MAP_PIN_STOPS,
+  STORY_MAP_START_STOP,
   STORY_MAP_TILES,
   neighborStop,
   pinImageSet,
@@ -75,7 +77,9 @@ function writeStopHash(stop: StoryMapStop | null) {
 
 const PIN_RADIUS = STORY_MAP_PIN_SIZE / 2;
 const PIN_GAP = 10;
+const PIN_SEPARATION = 52;
 const MAP_ZOOM_FLOOR = 4;
+const START_CARD_SEEN_KEY = "story-map-start-seen";
 
 function chromeRects(map: LeafletMap) {
   const mapBox = map.getContainer().getBoundingClientRect();
@@ -87,20 +91,20 @@ function chromeRects(map: LeafletMap) {
     ".story-map-tool",
     ".story-map-credits-map",
   ];
-  return selectors.flatMap((selector) => {
-    const node = document.querySelector(selector);
-    if (!node) return [];
-    const rect = node.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return [];
-    return [
-      {
-        left: rect.left - mapBox.left,
-        top: rect.top - mapBox.top,
-        right: rect.right - mapBox.left,
-        bottom: rect.bottom - mapBox.top,
-      },
-    ];
-  });
+  return selectors.flatMap((selector) =>
+    [...document.querySelectorAll(selector)].flatMap((node) => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return [];
+      return [
+        {
+          left: rect.left - mapBox.left,
+          top: rect.top - mapBox.top,
+          right: rect.right - mapBox.left,
+          bottom: rect.bottom - mapBox.top,
+        },
+      ];
+    }),
+  );
 }
 
 function pinIsClear(point: { x: number; y: number }, map: LeafletMap) {
@@ -117,8 +121,16 @@ function pinIsClear(point: { x: number; y: number }, map: LeafletMap) {
   );
 }
 
-function stopsAreClear(map: LeafletMap, stops: readonly StoryMapStop[]) {
-  return stops.every((stop) => pinIsClear(map.latLngToContainerPoint([stop.latitude, stop.longitude]), map));
+function stopsAreClear(
+  map: LeafletMap,
+  stops: readonly StoryMapStop[],
+  markers?: Map<StoryMapBookSlug, LeafletMarker>,
+) {
+  return stops.every((stop) => {
+    const marker = markers?.get(stop.slug);
+    const latLng = marker ? marker.getLatLng() : { lat: stop.latitude, lng: stop.longitude };
+    return pinIsClear(map.latLngToContainerPoint(latLng), map);
+  });
 }
 
 function panMapBy(map: LeafletMap, dx: number, dy: number) {
@@ -127,8 +139,12 @@ function panMapBy(map: LeafletMap, dx: number, dy: number) {
   map.setView(target, map.getZoom(), { animate: false });
 }
 
-function panStopsClearOfChrome(map: LeafletMap, stops: readonly StoryMapStop[]) {
-  if (stopsAreClear(map, stops)) return true;
+function panStopsClearOfChrome(
+  map: LeafletMap,
+  stops: readonly StoryMapStop[],
+  markers?: Map<StoryMapBookSlug, LeafletMarker>,
+) {
+  if (stopsAreClear(map, stops, markers)) return true;
   const start = map.getCenter();
   const zoom = map.getZoom();
   const steps = [-180, -140, -100, -60, -30, 0, 30, 60, 100, 140, 180];
@@ -136,7 +152,7 @@ function panStopsClearOfChrome(map: LeafletMap, stops: readonly StoryMapStop[]) 
     for (const dy of steps) {
       map.setView(start, zoom, { animate: false });
       panMapBy(map, dx, dy);
-      if (stopsAreClear(map, stops)) return true;
+      if (stopsAreClear(map, stops, markers)) return true;
     }
   }
   map.setView(start, zoom, { animate: false });
@@ -238,8 +254,217 @@ function fitStopBounds(map: LeafletMap, leaflet: LeafletModule, stops: readonly 
   return bounds;
 }
 
+function startCardSeen() {
+  try {
+    return window.sessionStorage.getItem(START_CARD_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markStartCardSeen() {
+  try {
+    window.sessionStorage.setItem(START_CARD_SEEN_KEY, "1");
+  } catch {
+    // Private mode can block session storage. The card can show again.
+  }
+}
+
+function placeStoryPins(
+  map: LeafletMap,
+  stops: readonly StoryMapStop[],
+  markers: Map<StoryMapBookSlug, LeafletMarker>,
+) {
+  const size = map.getSize();
+  const margin = PIN_RADIUS + 4;
+  const points = stops.map((stop, index) => {
+    const point = map.latLngToContainerPoint([stop.latitude, stop.longitude]);
+    const onScreen =
+      point.x >= -PIN_RADIUS &&
+      point.x <= size.x + PIN_RADIUS &&
+      point.y >= -PIN_RADIUS &&
+      point.y <= size.y + PIN_RADIUS;
+    return { stop, index, x: point.x, y: point.y, onScreen };
+  });
+  const visible = points.filter((point) => point.onScreen);
+
+  for (let iter = 0; iter < 56; iter += 1) {
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        let dx = visible[j].x - visible[i].x;
+        let dy = visible[j].y - visible[i].y;
+        let dist = Math.hypot(dx, dy);
+        if (dist < 0.01) {
+          dx = i % 2 === 0 ? 0.8 : -0.8;
+          dy = j % 2 === 0 ? 0.8 : -0.8;
+          dist = Math.hypot(dx, dy);
+        }
+        if (dist >= PIN_SEPARATION) continue;
+        const push = (PIN_SEPARATION - dist) / 2;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        visible[i].x -= ux * push;
+        visible[i].y -= uy * push;
+        visible[j].x += ux * push;
+        visible[j].y += uy * push;
+      }
+    }
+    for (const point of visible) {
+      point.x = Math.min(size.x - margin, Math.max(margin, point.x));
+      point.y = Math.min(size.y - margin, Math.max(margin, point.y));
+    }
+  }
+
+  const chrome = chromeRects(map);
+  const clearOfChrome = (point: { x: number; y: number }) =>
+    chrome.every((box) => {
+      const pin = {
+        left: point.x - PIN_RADIUS,
+        right: point.x + PIN_RADIUS,
+        top: point.y - PIN_RADIUS,
+        bottom: point.y + PIN_RADIUS,
+      };
+      return !(pin.left < box.right + 4 && pin.right > box.left - 4 && pin.top < box.bottom + 4 && pin.bottom > box.top - 4);
+    });
+
+  for (let pass = 0; pass < 8; pass += 1) {
+    for (const point of visible) {
+      if (clearOfChrome(point)) continue;
+      let best: { x: number; y: number; dist: number } | null = null;
+      for (const box of chrome) {
+        const candidates = [
+          { x: box.right + 6 + PIN_RADIUS, y: point.y },
+          { x: box.left - 6 - PIN_RADIUS, y: point.y },
+          { x: point.x, y: box.bottom + 6 + PIN_RADIUS },
+          { x: point.x, y: box.top - 6 - PIN_RADIUS },
+        ];
+        for (const candidate of candidates) {
+          const next = {
+            x: Math.min(size.x - margin, Math.max(margin, candidate.x)),
+            y: Math.min(size.y - margin, Math.max(margin, candidate.y)),
+          };
+          if (!clearOfChrome(next)) continue;
+          const dist = Math.hypot(next.x - point.x, next.y - point.y);
+          if (!best || dist < best.dist) best = { ...next, dist };
+        }
+      }
+      if (best) {
+        point.x = best.x;
+        point.y = best.y;
+      }
+    }
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        const dx = visible[j].x - visible[i].x;
+        const dy = visible[j].y - visible[i].y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= PIN_SEPARATION) continue;
+        const push = (PIN_SEPARATION - dist) / 2;
+        visible[i].x -= (dx / dist) * push;
+        visible[i].y -= (dy / dist) * push;
+        visible[j].x += (dx / dist) * push;
+        visible[j].y += (dy / dist) * push;
+      }
+    }
+    for (const point of visible) {
+      point.x = Math.min(size.x - margin, Math.max(margin, point.x));
+      point.y = Math.min(size.y - margin, Math.max(margin, point.y));
+    }
+  }
+
+  for (let iter = 0; iter < 80; iter += 1) {
+    let moved = false;
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        let dx = visible[j].x - visible[i].x;
+        let dy = visible[j].y - visible[i].y;
+        let dist = Math.hypot(dx, dy);
+        if (dist < 0.01) {
+          dx = 0.8;
+          dy = 0.6;
+          dist = 1;
+        }
+        if (dist >= PIN_SEPARATION) continue;
+        moved = true;
+        const push = (PIN_SEPARATION - dist) / 2 + 0.4;
+        visible[i].x -= (dx / dist) * push;
+        visible[i].y -= (dy / dist) * push;
+        visible[j].x += (dx / dist) * push;
+        visible[j].y += (dy / dist) * push;
+      }
+    }
+    for (const point of visible) {
+      point.x = Math.min(size.x - margin, Math.max(margin, point.x));
+      point.y = Math.min(size.y - margin, Math.max(margin, point.y));
+    }
+    if (!moved) break;
+  }
+
+  for (const point of visible) {
+    if (clearOfChrome(point)) continue;
+    let best: { x: number; y: number; dist: number } | null = null;
+    for (const box of chrome) {
+      const candidates = [
+        { x: box.right + 6 + PIN_RADIUS, y: point.y },
+        { x: box.left - 6 - PIN_RADIUS, y: point.y },
+        { x: point.x, y: box.bottom + 6 + PIN_RADIUS },
+        { x: point.x, y: box.top - 6 - PIN_RADIUS },
+      ];
+      for (const candidate of candidates) {
+        const next = {
+          x: Math.min(size.x - margin, Math.max(margin, candidate.x)),
+          y: Math.min(size.y - margin, Math.max(margin, candidate.y)),
+        };
+        if (!clearOfChrome(next)) continue;
+        const dist = Math.hypot(next.x - point.x, next.y - point.y);
+        if (!best || dist < best.dist) best = { ...next, dist };
+      }
+    }
+    if (best) {
+      point.x = best.x;
+      point.y = best.y;
+    }
+  }
+
+  for (let iter = 0; iter < 40; iter += 1) {
+    let moved = false;
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        let dx = visible[j].x - visible[i].x;
+        let dy = visible[j].y - visible[i].y;
+        let dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= PIN_SEPARATION) continue;
+        moved = true;
+        const push = (PIN_SEPARATION - dist) / 2 + 0.3;
+        const nextI = {
+          x: Math.min(size.x - margin, Math.max(margin, visible[i].x - (dx / dist) * push)),
+          y: Math.min(size.y - margin, Math.max(margin, visible[i].y - (dy / dist) * push)),
+        };
+        const nextJ = {
+          x: Math.min(size.x - margin, Math.max(margin, visible[j].x + (dx / dist) * push)),
+          y: Math.min(size.y - margin, Math.max(margin, visible[j].y + (dy / dist) * push)),
+        };
+        if (clearOfChrome(nextI)) {
+          visible[i].x = nextI.x;
+          visible[i].y = nextI.y;
+        }
+        if (clearOfChrome(nextJ)) {
+          visible[j].x = nextJ.x;
+          visible[j].y = nextJ.y;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  for (const point of points) {
+    markers.get(point.stop.slug)?.setLatLng(map.containerPointToLatLng([point.x, point.y]));
+  }
+}
+
 export default function StoryMapClient({ children }: { children: ReactNode }) {
   const stops = useMemo(() => storyMapStopsInBibleOrder(), []);
+  const pinStops = useMemo(() => STORY_MAP_PIN_STOPS, []);
   const mapNode = useRef<HTMLDivElement | null>(null);
   const mapStartingRef = useRef(false);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -277,68 +502,31 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     map.setMinZoom(MAP_ZOOM_FLOOR);
     initialTileCoverRef.current = false;
 
-    if (isFramedMap()) {
-      // Cover the framed stage. A taller portrait frame zooms in until the
-      // painted map fills it; a short landscape frame matches the map aspect.
-      map.setMaxBounds(mapBounds);
-      const cover = map.getBoundsZoom(mapBounds, true);
-      map.setView(mapBounds.getCenter(), cover, { animate: false });
-      if (!stopsAreClear(map, stops)) panStopsClearOfChrome(map, stops);
-      map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, map.getZoom()));
-      map.options.zoomAnimation = !prefersReducedMotion();
-      return;
-    }
-
+    // The stage matches the painted map, so cover zoom shows every stop.
+    // Pins then fan apart and stay inside the frame, clear of the controls.
+    map.setMaxBounds(mapBounds);
     const cover = map.getBoundsZoom(mapBounds, true);
-    const stopBounds = fitStopBounds(map, leaflet, stops);
-    const fitted = map.getZoom();
-
-    // Prefer cover zoom so the painted map fills the viewport. If every stop
-    // can sit clear of the overlay UI at that zoom, stay there.
-    map.setView(stopBounds.getCenter(), cover, { animate: false });
-    let cleared = panStopsClearOfChrome(map, stops);
-    if (!cleared) {
-      const startZoom = Math.min(cover, Math.max(fitted, MAP_ZOOM_FLOOR));
-      for (let zoom = startZoom; zoom >= MAP_ZOOM_FLOOR; zoom -= 0.1) {
-        map.setView(stopBounds.getCenter(), zoom, { animate: false });
-        if (panStopsClearOfChrome(map, stops)) {
-          cleared = true;
-          break;
-        }
-      }
+    map.setView(mapBounds.getCenter(), cover, { animate: false });
+    placeStoryPins(map, pinStops, markersRef.current);
+    if (!stopsAreClear(map, pinStops, markersRef.current)) {
+      panStopsClearOfChrome(map, pinStops, markersRef.current);
+      placeStoryPins(map, pinStops, markersRef.current);
     }
-    if (!cleared) {
-      fitStopBounds(map, leaflet, stops);
-      panStopsClearOfChrome(map, stops);
-    }
-    panPaintedMapToCoverViewport(map, stops);
-    if (!stopsAreClear(map, stops)) panStopsClearOfChrome(map, stops);
-    panPaintedMapToCoverViewport(map, stops);
-    // Tile images extend past the geographic bounds. On a short landscape view
-    // that overflow can cover the viewport even when the bounds themselves cannot.
-    if (!paintedBoundsCoverViewport(map)) {
-      panTilesToCoverViewport(map, stops);
-      const tiles = tileLayerBox(map);
-      const size = map.getSize();
-      initialTileCoverRef.current = Boolean(
-        tiles && tiles.left <= 1 && tiles.top <= 1 && tiles.right >= size.x - 1 && tiles.bottom >= size.y - 1,
-      );
-    } else {
-      initialTileCoverRef.current = true;
-    }
-    syncStoryMaxBounds(map, leaflet);
-
-    const chosen = map.getZoom();
-    // Cover zoom is the usual minimum. On a tall phone that minimum can hide a
-    // stop, so allow zooming out just far enough for the whole stop set.
-    map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, Math.min(cover, chosen)));
+    initialTileCoverRef.current = paintedBoundsCoverViewport(map);
+    map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, map.getZoom()));
     map.options.zoomAnimation = !prefersReducedMotion();
-  }, [stops]);
+    window.requestAnimationFrame(() => {
+      if (!mapRef.current) return;
+      placeStoryPins(mapRef.current, pinStops, markersRef.current);
+    });
+  }, [pinStops]);
 
   const revealStop = useCallback((stop: StoryMapStop) => {
     const map = mapRef.current;
-    if (!map) return;
-    const target: [number, number] = [stop.latitude, stop.longitude];
+    if (!map || !stop.pin) return;
+    const marker = markersRef.current.get(stop.slug);
+    const latLng = marker?.getLatLng();
+    const target: [number, number] = latLng ? [latLng.lat, latLng.lng] : [stop.latitude, stop.longitude];
     const point = map.latLngToContainerPoint(target);
     const size = map.getSize();
     const mapBox = map.getContainer().getBoundingClientRect();
@@ -385,7 +573,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const flyToStop = useCallback(
     (stop: StoryMapStop) => {
       const map = mapRef.current;
-      if (!map) return;
+      if (!map || !stop.pin) return;
       const zoom = STORY_MAP_TILES.maxZoom;
       const target: [number, number] = [stop.latitude, stop.longitude];
       if (prefersReducedMotion()) {
@@ -405,19 +593,26 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const openStop = useCallback(
     (stop: StoryMapStop, pin?: HTMLButtonElement | null, options?: { track?: boolean }) => {
       if (pin) lastPinRef.current = pin;
+      if (!stop.startCard) markStartCardSeen();
       setActiveSlug(stop.slug);
-      writeStopHash(stop);
-      if (options?.track !== false) trackMapPinOpen(window, { book_slug: stop.slug });
-      flyToStop(stop);
+      if (stop.pin) writeStopHash(stop);
+      else writeStopHash(null);
+      if (options?.track !== false && stop.pin) trackMapPinOpen(window, { book_slug: stop.slug });
+      if (stop.pin) flyToStop(stop);
     },
     [flyToStop],
   );
 
   const closeStop = useCallback(() => {
+    if (activeStopRef.current?.startCard) markStartCardSeen();
     setActiveSlug(null);
     writeStopHash(null);
     lastPinRef.current?.focus();
-  }, []);
+    window.requestAnimationFrame(() => {
+      const map = mapRef.current;
+      if (map) placeStoryPins(map, pinStops, markersRef.current);
+    });
+  }, [pinStops]);
 
   useEffect(() => {
     trackMapView(window);
@@ -436,7 +631,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       article.classList.toggle("story-map-card", active);
       if (active) {
         article.setAttribute("role", "dialog");
-        article.setAttribute("aria-modal", "true");
+        article.setAttribute("aria-modal", activeStop?.startCard ? "false" : "true");
         cardRef.current = article;
       } else {
         article.removeAttribute("role");
@@ -456,6 +651,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   useEffect(() => {
     const hashed = storyMapStopFromHash(window.location.hash);
     if (hashed) openStop(hashed, null, { track: false });
+    else if (!startCardSeen()) openStop(STORY_MAP_START_STOP, null, { track: false });
 
     const onHashChange = () => {
       const next = storyMapStopFromHash(window.location.hash);
@@ -516,8 +712,8 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       });
       illustrated.addTo(map);
       illustrated.on("load", () => {
-        if (!mapRef.current || activeStopRef.current || isPortraitStack() || initialTileCoverRef.current) return;
-        if (!paintedBoundsCoverViewport(map)) panTilesToCoverViewport(map, stops);
+        if (!mapRef.current || activeStopRef.current?.pin || isPortraitStack() || initialTileCoverRef.current) return;
+        if (!paintedBoundsCoverViewport(map)) panTilesToCoverViewport(map, pinStops);
         initialTileCoverRef.current = true;
         if (leafletRef.current) syncStoryMaxBounds(map, leafletRef.current);
       });
@@ -525,7 +721,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       map.invalidateSize();
       map.setView(bounds.getCenter(), STORY_MAP_TILES.minZoom, { animate: false });
 
-      for (const stop of stops) {
+      for (const stop of pinStops) {
         const images = pinImageSet(stop.slug);
         const icon = leaflet.divIcon({
           className: "story-map-pin-wrap",
@@ -542,6 +738,31 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         markersRef.current.set(stop.slug, marker);
       }
 
+      const road = pinStops.find((stop) => stop.road);
+      if (road) {
+        leaflet
+          .polyline(
+            [
+              [31.7767, 35.2342],
+              [road.latitude, road.longitude],
+              [31.8717, 35.4446],
+            ],
+            { color: "#d97757", weight: 4, opacity: 0.85, interactive: false },
+          )
+          .addTo(map);
+      }
+
+      const replacePins = () => {
+        if (!mapRef.current && map) placeStoryPins(map, pinStops, markersRef.current);
+        else if (mapRef.current) placeStoryPins(mapRef.current, pinStops, markersRef.current);
+      };
+      placeStoryPins(map, pinStops, markersRef.current);
+      map.on("zoomend moveend", replacePins);
+      window.requestAnimationFrame(() => {
+        replacePins();
+        window.requestAnimationFrame(replacePins);
+      });
+
       mapRef.current = map;
       setMapReady(true);
     };
@@ -554,7 +775,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [stops]);
+  }, [pinStops]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -564,26 +785,26 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       const pin = target?.closest?.(".story-map-pin") as HTMLButtonElement | null;
       if (!pin) return;
       const slug = pin.dataset.slug;
-      const stop = stops.find((item) => item.slug === slug);
+      const stop = pinStops.find((item) => item.slug === slug);
       if (!stop) return;
       openStop(stop, pin);
     };
     map.getContainer().addEventListener("click", onClick);
     return () => map.getContainer().removeEventListener("click", onClick);
-  }, [mapReady, openStop, stops]);
+  }, [mapReady, openStop, pinStops]);
 
   useEffect(() => {
-    for (const stop of stops) {
+    for (const stop of pinStops) {
       const marker = markersRef.current.get(stop.slug);
       const button = marker?.getElement()?.querySelector(".story-map-pin");
       if (button) button.setAttribute("aria-expanded", stop.slug === activeSlug ? "true" : "false");
     }
-  }, [activeSlug, mapReady, stops]);
+  }, [activeSlug, mapReady, pinStops]);
 
   useEffect(() => {
     if (!mapReady) return;
     const stop = activeStopRef.current;
-    if (stop) flyToStop(stop);
+    if (stop?.pin) flyToStop(stop);
     else fitStoryBounds();
   }, [mapReady, flyToStop, fitStoryBounds]);
 
@@ -612,7 +833,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const card = cardRef.current;
-    if (!activeStop || !card) return;
+    if (!activeStop || !card || activeStop.startCard) return;
     const trapFocus = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const focusable = [...card.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")];
@@ -721,7 +942,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       <div className="story-map-shell" style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}>
         <div className="story-map-top">
           <div className="story-map-title-card">
-            <p className="story-map-kicker">Phase 1 preview</p>
+            <p className="story-map-kicker">Bible lands</p>
             <h1>Bible Story Map</h1>
             <p className="story-map-lead">Tap a friend to visit their story. Pinch or drag to look around.</p>
           </div>
@@ -742,7 +963,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         <div ref={mapNode} className="story-map-canvas" />
 
         {!activeStop && (
-          <p className="story-map-hint">Three stops for now · more stories coming</p>
+          <p className="story-map-hint">Tap a friend to visit their story</p>
         )}
 
         <div className="story-map-tools">
@@ -802,7 +1023,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
           <div className="story-map-dock-main">
           <p className="story-map-dock-lead">Tap a friend to visit their story</p>
           <div className="story-map-chips">
-            {stops.map((stop) => {
+            {pinStops.map((stop) => {
               const images = pinImageSet(stop.slug);
               return (
                 <button
