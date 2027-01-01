@@ -11,6 +11,7 @@ export const MAP_VIEW_EVENT = "map_view";
 export const MAP_PIN_OPEN_EVENT = "pin_open";
 export const MAP_BOOK_CLICK_EVENT = "book_click";
 export const MAP_REAL_PLACE_TOGGLE_EVENT = "real_place_toggle";
+export const MAP_LOOK_AROUND_OPEN_EVENT = "look_around_open";
 export const HOME_MORE_CLICK_EVENT = "home_more_click";
 export const HOME_MORE_LINK_ATTR = "data-home-more-click";
 export const CHURCHES_MORE_CLICK_EVENT = "churches_more_click";
@@ -253,6 +254,16 @@ export type MapRealPlaceToggleParams = {
 export function trackMapRealPlaceToggle(win: AnalyticsWindow, params: MapRealPlaceToggleParams): void {
   sendAnalyticsEvent(win, MAP_REAL_PLACE_TOGGLE_EVENT, {
     state: params.state,
+  });
+}
+
+export type MapLookAroundOpenParams = {
+  stop_id: string;
+};
+
+export function trackMapLookAroundOpen(win: AnalyticsWindow, params: MapLookAroundOpenParams): void {
+  sendAnalyticsEvent(win, MAP_LOOK_AROUND_OPEN_EVENT, {
+    stop_id: params.stop_id,
   });
 }
 

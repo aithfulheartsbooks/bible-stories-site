@@ -1,5 +1,6 @@
 import { storyMapBookAnchorText } from "@/lib/story-map-books";
 import { sceneImageSet, storyMapStopsInBibleOrder } from "@/lib/story-map";
+import LookAroundButton from "./LookAroundButton";
 
 export default function StoryMapStops() {
   const stops = storyMapStopsInBibleOrder();
@@ -45,6 +46,7 @@ export default function StoryMapStops() {
             </div>
             <div className="story-map-card-footer">
               <div className="story-map-actions">
+                <LookAroundButton stopId={stop.id} />
                 {stop.startCard ? (
                   <a className="story-map-primary" href="/map#adam-and-eve">
                     Start the journey

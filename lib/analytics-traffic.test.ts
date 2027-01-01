@@ -13,6 +13,7 @@ import {
   HOME_MORE_LINK_ATTR,
   INTERNAL_STORAGE_KEY,
   MAP_BOOK_CLICK_EVENT,
+  MAP_LOOK_AROUND_OPEN_EVENT,
   MAP_PIN_OPEN_EVENT,
   MAP_REAL_PLACE_TOGGLE_EVENT,
   MAP_VIEW_EVENT,
@@ -29,6 +30,7 @@ import {
   mapBookClickFromAnchor,
   songsBookClickFromAnchor,
   syncInternalTraffic,
+  trackMapLookAroundOpen,
   trackMapPinOpen,
   trackMapRealPlaceToggle,
   trackMapView,
@@ -163,7 +165,7 @@ test("the page mounts the shared boot on every route, including /play", () => {
   assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
   assert.match(moduleSource, /function sendAnalyticsEvent\(/);
   assert.match(moduleSource, /function sendGtagEvent\(/);
-  assert.doesNotMatch(moduleSource, /export function track(?:MapView|MapPinOpen|MapRealPlaceToggle|SongPlay|RoutePageView)[\s\S]*?!win\.__fhAnalyticsBooted/);
+  assert.doesNotMatch(moduleSource, /export function track(?:MapView|MapPinOpen|MapRealPlaceToggle|MapLookAroundOpen|SongPlay|RoutePageView)[\s\S]*?!win\.__fhAnalyticsBooted/);
   assert.equal(moduleSource.match(/addEventListener\("click"/g)?.length, 1);
   assert.match(moduleSource, /addEventListener\("click", \(event\) => \{[\s\S]*\}, true\);/);
   const songsPage = fs.readFileSync(path.join(process.cwd(), "app/songs/page.tsx"), "utf8");
@@ -717,6 +719,11 @@ test("map events send typed params and book clicks flush before navigation", () 
   const satellite = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
   assert.equal(satellite[1], MAP_REAL_PLACE_TOGGLE_EVENT);
   assert.deepEqual(satellite[2], { state: "on" });
+
+  trackMapLookAroundOpen(page.win, { stop_id: "noah" });
+  const lookAround = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(lookAround[1], MAP_LOOK_AROUND_OPEN_EVENT);
+  assert.deepEqual(lookAround[2], { stop_id: "noah" });
 
   page.listeners[0]({
     target: {

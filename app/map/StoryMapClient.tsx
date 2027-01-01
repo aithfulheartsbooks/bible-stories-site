@@ -34,10 +34,16 @@ import {
 } from "@/lib/story-map";
 import type { StoryMapBookSlug, StoryMapStop } from "@/data/story-map-stops";
 import {
+  trackMapLookAroundOpen,
   trackMapPinOpen,
   trackMapRealPlaceToggle,
   trackMapView,
 } from "@/lib/analytics-traffic";
+import {
+  STORY_MAP_LOOK_AROUND_EVENT,
+  storyMapLookAroundAvailable,
+} from "@/lib/story-map-streetview";
+import LookAroundOverlay from "./LookAroundOverlay";
 
 type LeafletModule = typeof import("leaflet");
 
@@ -1657,6 +1663,9 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const [activeSlug, setActiveSlug] = useState<StoryMapBookSlug | null>(STORY_MAP_START_STOP.slug);
   const [satelliteOn, setSatelliteOn] = useState(false);
   const [satelliteLoading, setSatelliteLoading] = useState(false);
+  const [lookAroundStopId, setLookAroundStopId] = useState<string | null>(null);
+  const lookAroundStopIdRef = useRef<string | null>(null);
+  lookAroundStopIdRef.current = lookAroundStopId;
   const satelliteOnRef = useRef(false);
   satelliteOnRef.current = satelliteOn;
   const satelliteLoadTimerRef = useRef<number | null>(null);
@@ -1792,12 +1801,14 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       else writeStopHash(null);
       if (options?.track !== false && stop.pin) trackMapPinOpen(window, { book_slug: stop.slug });
       if (stop.pin) flyToStop(stop);
+      setLookAroundStopId(null);
     },
     [flyToStop],
   );
 
   const closeStop = useCallback(() => {
     if (activeStopRef.current?.startCard) markStartCardSeen();
+    setLookAroundStopId(null);
     setActiveSlug(null);
     writeStopHash(null);
     lastPinRef.current?.focus();
@@ -2162,11 +2173,23 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && lookAroundStopIdRef.current) {
+        event.preventDefault();
+        const stopId = lookAroundStopIdRef.current;
+        setLookAroundStopId(null);
+        window.requestAnimationFrame(() => {
+          document
+            .querySelector<HTMLButtonElement>(`.story-map-card .story-map-look-around[data-stop-id="${stopId}"]`)
+            ?.focus();
+        });
+        return;
+      }
       if (event.key === "Escape" && activeSlug) {
         event.preventDefault();
         closeStop();
         return;
       }
+      if (lookAroundStopIdRef.current) return;
       if (!activeSlug) return;
       if (event.key === "ArrowRight") {
         const next = neighborStop(activeSlug, "next");
@@ -2186,6 +2209,47 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [activeSlug, closeStop, openStop]);
+
+  const closeLookAround = useCallback(() => {
+    const stopId = lookAroundStopIdRef.current;
+    setLookAroundStopId(null);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(`.story-map-card .story-map-look-around[data-stop-id="${stopId}"]`)
+        ?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    const onLookAround = (event: Event) => {
+      const stopId = (event as CustomEvent<{ stopId?: string }>).detail?.stopId;
+      if (!stopId || !storyMapLookAroundAvailable(stopId)) return;
+      if (lookAroundStopIdRef.current === stopId) return;
+      setLookAroundStopId(stopId);
+      trackMapLookAroundOpen(window, { stop_id: stopId });
+    };
+    window.addEventListener(STORY_MAP_LOOK_AROUND_EVENT, onLookAround);
+    return () => window.removeEventListener(STORY_MAP_LOOK_AROUND_EVENT, onLookAround);
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const enable = !lookAroundStopId;
+    const handlers = [
+      map.dragging,
+      map.touchZoom,
+      map.scrollWheelZoom,
+      map.doubleClickZoom,
+      map.boxZoom,
+      map.keyboard,
+    ];
+    for (const handler of handlers) {
+      if (!handler) continue;
+      if (enable) handler.enable();
+      else handler.disable();
+    }
+  }, [lookAroundStopId, mapReady]);
 
   const finishSatelliteLoad = () => {
     if (satelliteLoadTimerRef.current != null) {
@@ -2264,7 +2328,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}${satelliteLoading ? " is-place-loading" : ""}`}
+      className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}${satelliteLoading ? " is-place-loading" : ""}${lookAroundStopId ? " is-look-around" : ""}`}
       style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}
     >
       <script
@@ -2403,6 +2467,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         </div>
       </div>
       {children}
+      {lookAroundStopId ? <LookAroundOverlay stopId={lookAroundStopId} onClose={closeLookAround} /> : null}
     </div>
   );
 }
