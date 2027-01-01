@@ -2,12 +2,13 @@
   "name": "bible-stories-for-little-hearts",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "TZ=America/Los_Angeles node --experimental-strip-types --import ./scripts/register-alias.mjs --test lib/book-aliases.test.js lib/tonight.test.ts lib/songs.test.ts lib/song-book-pairing.test.ts lib/song-play.test.ts lib/song-alignment.test.ts lib/sing-along-player.test.ts lib/song-player-icons.test.ts lib/site-nav.test.ts lib/site-footer.test.ts lib/pacific-year.test.ts lib/analytics-traffic.test.ts lib/home-book-cards.test.ts lib/churches-kit.test.ts lib/book-nav.test.ts lib/seo-metadata.test.ts lib/book-seo.test.ts lib/book-page-theme.test.ts lib/story-map.test.ts lib/story-map-look-around.test.ts lib/story-map-streetview.test.ts && node scripts/verify-story-map-layout.mjs",
+    "test": "node scripts/assert-pnpm-lockfile.mjs && TZ=America/Los_Angeles node --experimental-strip-types --import ./scripts/register-alias.mjs --test lib/book-aliases.test.js lib/tonight.test.ts lib/songs.test.ts lib/song-book-pairing.test.ts lib/song-play.test.ts lib/song-alignment.test.ts lib/sing-along-player.test.ts lib/song-player-icons.test.ts lib/site-nav.test.ts lib/site-footer.test.ts lib/pacific-year.test.ts lib/analytics-traffic.test.ts lib/home-book-cards.test.ts lib/churches-kit.test.ts lib/book-nav.test.ts lib/seo-metadata.test.ts lib/book-seo.test.ts lib/book-page-theme.test.ts lib/story-map.test.ts lib/story-map-look-around.test.ts lib/story-map-streetview.test.ts && node scripts/verify-story-map-layout.mjs",
     "test:map-layout": "node scripts/verify-story-map-layout.mjs",
     "build:map-tiles": "node scripts/build-map-tiles.mjs",
     "build:map-art": "node scripts/build-map-art.mjs"
