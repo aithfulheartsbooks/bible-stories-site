@@ -14,8 +14,10 @@ import { siteNavItems } from "@/lib/site-nav";
 import {
   EOX_S2CLOUDLESS_2016_URL,
   STORY_MAP_ATTRIBUTION,
+  STORY_MAP_FRAME_ASPECT,
   STORY_MAP_PIN_HIT_MIN,
   STORY_MAP_PIN_SIZE,
+  STORY_MAP_PORTRAIT_QUERY,
   STORY_MAP_TILES,
   neighborStop,
   stopIsInsideMapBounds,
@@ -202,6 +204,13 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
   assert.match(client, /storyMapStopLatLngs/);
   assert.match(client, /See the whole map/);
   assert.match(client, /onClick=\{fitStoryBounds\}/);
+  assert.match(client, /Tap a friend to visit their story/);
+  assert.match(client, /story-map-chip/);
+  assert.match(client, /openStop\(stop\)/);
+  assert.equal(STORY_MAP_PORTRAIT_QUERY, "(max-width: 767px) and (orientation: portrait)");
+  assert.equal(STORY_MAP_FRAME_ASPECT > 1 && STORY_MAP_FRAME_ASPECT < 1.2, true);
+  assert.match(css, /aspect-ratio:\s*var\(--story-map-aspect\)/);
+  assert.match(css, /#f7efdd/);
   assert.doesNotMatch(client, /matches \? 8 : 7/);
   assert.match(css, /min-width:\s*44px/);
   assert.match(css, /min-height:\s*44px/);

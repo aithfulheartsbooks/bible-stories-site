@@ -8,7 +8,9 @@ import {
   EOX_S2CLOUDLESS_2016_URL,
   STORY_MAP_ATTRIBUTION,
   STORY_MAP_BOUNDS,
+  STORY_MAP_FRAME_ASPECT,
   STORY_MAP_PIN_SIZE,
+  STORY_MAP_PORTRAIT_QUERY,
   STORY_MAP_TILES,
   neighborStop,
   pinImageSet,
@@ -28,6 +30,10 @@ type LeafletModule = typeof import("leaflet");
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function isPortraitStack() {
+  return window.matchMedia(STORY_MAP_PORTRAIT_QUERY).matches;
 }
 
 function loadLeafletCss() {
@@ -69,8 +75,8 @@ function chromeRects(map: LeafletMap) {
     ".story-map-home",
     ".story-map-hint",
     ".story-map-fit",
-    ".story-map-tools",
-    ".story-map-credits",
+    ".story-map-tool",
+    ".story-map-credits-map",
   ];
   return selectors.flatMap((selector) => {
     const node = document.querySelector(selector);
@@ -128,24 +134,86 @@ function panStopsClearOfChrome(map: LeafletMap, stops: readonly StoryMapStop[]) 
   return false;
 }
 
-function panPaintedMapToCoverViewport(map: LeafletMap, stops: readonly StoryMapStop[]) {
+function paintedBoundsCoverViewport(map: LeafletMap) {
   const size = map.getSize();
+  const northWest = map.latLngToContainerPoint([STORY_MAP_BOUNDS.north, STORY_MAP_BOUNDS.west]);
+  const southEast = map.latLngToContainerPoint([STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.east]);
+  return southEast.x - northWest.x >= size.x - 1 && southEast.y - northWest.y >= size.y - 1;
+}
+
+function syncStoryMaxBounds(map: LeafletMap, leaflet: LeafletModule) {
+  const mapBounds = leaflet.latLngBounds(
+    [STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.west],
+    [STORY_MAP_BOUNDS.north, STORY_MAP_BOUNDS.east],
+  );
+  // When the painted bounds are smaller than the view, a hard max-bounds lock
+  // recenters the map and leaves empty gutters. Keep the current view instead.
+  map.setMaxBounds(paintedBoundsCoverViewport(map) ? mapBounds : map.getBounds());
+}
+
+function tileLayerBox(map: LeafletMap) {
+  const mapBox = map.getContainer().getBoundingClientRect();
+  const tiles = [...map.getContainer().querySelectorAll("img.leaflet-tile")];
+  if (tiles.length === 0) return null;
+  const rects = tiles.map((tile) => tile.getBoundingClientRect());
+  return {
+    left: Math.min(...rects.map((rect) => rect.left)) - mapBox.left,
+    right: Math.max(...rects.map((rect) => rect.right)) - mapBox.left,
+    top: Math.min(...rects.map((rect) => rect.top)) - mapBox.top,
+    bottom: Math.max(...rects.map((rect) => rect.bottom)) - mapBox.top,
+  };
+}
+
+function panBoxToCoverViewport(
+  map: LeafletMap,
+  stops: readonly StoryMapStop[],
+  box: { left: number; right: number; top: number; bottom: number },
+) {
+  const size = map.getSize();
+  let dx = 0;
+  let dy = 0;
+  if (box.left > 1) dx = box.left;
+  else if (box.right < size.x - 1) dx = box.right - size.x;
+  if (box.top > 1) dy = box.top;
+  else if (box.bottom < size.y - 1) dy = box.bottom - size.y;
+  if (dx === 0 && dy === 0) return true;
+  const before = map.getCenter();
+  panMapBy(map, dx, dy);
+  if (!stopsAreClear(map, stops)) {
+    map.setView(before, map.getZoom(), { animate: false });
+    return false;
+  }
+  return true;
+}
+
+function panPaintedMapToCoverViewport(map: LeafletMap, stops: readonly StoryMapStop[]) {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const northWest = map.latLngToContainerPoint([STORY_MAP_BOUNDS.north, STORY_MAP_BOUNDS.west]);
     const southEast = map.latLngToContainerPoint([STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.east]);
-    let dx = 0;
-    let dy = 0;
-    if (northWest.y > 1) dy = northWest.y;
-    else if (southEast.y < size.y - 1) dy = southEast.y - size.y;
-    if (northWest.x > 1) dx = northWest.x;
-    else if (southEast.x < size.x - 1) dx = southEast.x - size.x;
-    if (dx === 0 && dy === 0) return;
-    const before = map.getCenter();
-    panMapBy(map, dx, dy);
-    if (!stopsAreClear(map, stops)) {
-      map.setView(before, map.getZoom(), { animate: false });
+    const covered = panBoxToCoverViewport(map, stops, {
+      left: northWest.x,
+      right: southEast.x,
+      top: northWest.y,
+      bottom: southEast.y,
+    });
+    if (!covered) return;
+    const nextNorthWest = map.latLngToContainerPoint([STORY_MAP_BOUNDS.north, STORY_MAP_BOUNDS.west]);
+    const nextSouthEast = map.latLngToContainerPoint([STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.east]);
+    const size = map.getSize();
+    if (nextNorthWest.x <= 1 && nextNorthWest.y <= 1 && nextSouthEast.x >= size.x - 1 && nextSouthEast.y >= size.y - 1) {
       return;
     }
+  }
+}
+
+function panTilesToCoverViewport(map: LeafletMap, stops: readonly StoryMapStop[]) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const box = tileLayerBox(map);
+    if (!box) return;
+    if (!panBoxToCoverViewport(map, stops, box)) return;
+    const next = tileLayerBox(map);
+    const size = map.getSize();
+    if (next && next.left <= 1 && next.top <= 1 && next.right >= size.x - 1 && next.bottom >= size.y - 1) return;
   }
 }
 
@@ -176,6 +244,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const [navHost, setNavHost] = useState<HTMLElement | null>(null);
   const lastPinRef = useRef<HTMLButtonElement | null>(null);
   const activeStopRef = useRef<StoryMapStop | null>(null);
+  const initialTileCoverRef = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [enhanced, setEnhanced] = useState(false);
@@ -195,8 +264,19 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     );
     map.stop();
     map.invalidateSize();
-    map.setMaxBounds(mapBounds);
+    map.setMaxBounds(null);
     map.setMinZoom(MAP_ZOOM_FLOOR);
+    initialTileCoverRef.current = false;
+
+    if (isPortraitStack()) {
+      // The portrait frame matches the painted map, so fitting the map bounds
+      // fills the frame and keeps every stop inside it.
+      map.setMaxBounds(mapBounds);
+      map.fitBounds(mapBounds, { animate: false, padding: [0, 0] });
+      map.setMinZoom(Math.max(MAP_ZOOM_FLOOR, map.getZoom()));
+      map.options.zoomAnimation = !prefersReducedMotion();
+      return;
+    }
 
     const cover = map.getBoundsZoom(mapBounds, true);
     const stopBounds = fitStopBounds(map, leaflet, stops);
@@ -221,6 +301,21 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       panStopsClearOfChrome(map, stops);
     }
     panPaintedMapToCoverViewport(map, stops);
+    if (!stopsAreClear(map, stops)) panStopsClearOfChrome(map, stops);
+    panPaintedMapToCoverViewport(map, stops);
+    // Tile images extend past the geographic bounds. On a short landscape view
+    // that overflow can cover the viewport even when the bounds themselves cannot.
+    if (!paintedBoundsCoverViewport(map)) {
+      panTilesToCoverViewport(map, stops);
+      const tiles = tileLayerBox(map);
+      const size = map.getSize();
+      initialTileCoverRef.current = Boolean(
+        tiles && tiles.left <= 1 && tiles.top <= 1 && tiles.right >= size.x - 1 && tiles.bottom >= size.y - 1,
+      );
+    } else {
+      initialTileCoverRef.current = true;
+    }
+    syncStoryMaxBounds(map, leaflet);
 
     const chosen = map.getZoom();
     // Cover zoom is the usual minimum. On a tall phone that minimum can hide a
@@ -242,7 +337,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     let bottom = size.y - 18;
 
     const title = document.querySelector(".story-map-title-card")?.getBoundingClientRect();
-    if (title) top = Math.max(top, title.bottom - mapBox.top + 12);
+    if (title && !isPortraitStack()) top = Math.max(top, title.bottom - mapBox.top + 12);
 
     const card = document.querySelector(".story-map-card")?.getBoundingClientRect();
     if (card) {
@@ -251,8 +346,17 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       else right = Math.min(right, card.left - mapBox.left - 16);
     }
 
-    const tools = document.querySelector(".story-map-tools")?.getBoundingClientRect();
-    if (tools) {
+    const toolButtons = [...document.querySelectorAll(".story-map-tool")];
+    if (toolButtons.length > 0 && !isPortraitStack()) {
+      const tools = toolButtons
+        .map((node) => node.getBoundingClientRect())
+        .reduce(
+          (box, rect) => ({
+            left: Math.min(box.left, rect.left),
+            right: Math.max(box.right, rect.right),
+          }),
+          { left: Number.POSITIVE_INFINITY, right: Number.NEGATIVE_INFINITY },
+        );
       const sheet = Boolean(card && card.width > size.x * 0.72);
       if (sheet) left = Math.max(left, tools.right - mapBox.left + 12);
       else right = Math.min(right, tools.left - mapBox.left - 12);
@@ -400,6 +504,12 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         updateWhenZooming: false,
       });
       illustrated.addTo(map);
+      illustrated.on("load", () => {
+        if (!mapRef.current || activeStopRef.current || isPortraitStack() || initialTileCoverRef.current) return;
+        if (!paintedBoundsCoverViewport(map)) panTilesToCoverViewport(map, stops);
+        initialTileCoverRef.current = true;
+        if (leafletRef.current) syncStoryMaxBounds(map, leafletRef.current);
+      });
       illustratedRef.current = illustrated;
       map.invalidateSize();
       map.setView(bounds.getCenter(), STORY_MAP_TILES.minZoom, { animate: false });
@@ -469,11 +579,18 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!mapReady || activeSlug) return;
     const onResize = () => fitStoryBounds();
+    const map = mapRef.current;
+    const leaflet = leafletRef.current;
+    const onZoomEnd = () => {
+      if (map && leaflet && !isPortraitStack()) syncStoryMaxBounds(map, leaflet);
+    };
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
+    map?.on("zoomend", onZoomEnd);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
+      map?.off("zoomend", onZoomEnd);
     };
   }, [activeSlug, fitStoryBounds, mapReady]);
 
@@ -591,16 +708,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         Skip to story stops
       </button>
       <div className="story-map-shell">
-        <img
-          className="story-map-poster"
-          src="/map/lqip.webp"
-          alt="Illustrated storybook map of the Bible lands"
-          width={7680}
-          height={7209}
-          fetchPriority="high"
-        />
-        <div ref={mapNode} className="story-map-canvas" />
-
         <div className="story-map-top">
           <div className="story-map-title-card">
             <p className="story-map-kicker">Phase 1 preview</p>
@@ -611,6 +718,17 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
             Home
           </a>
         </div>
+
+        <div className="story-map-stage" style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}>
+        <img
+          className="story-map-poster"
+          src="/map/lqip.webp"
+          alt="Illustrated storybook map of the Bible lands"
+          width={7680}
+          height={7209}
+          fetchPriority="high"
+        />
+        <div ref={mapNode} className="story-map-canvas" />
 
         {!activeStop && (
           <p className="story-map-hint">Three stops for now · more stories coming</p>
@@ -625,7 +743,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
           </button>
           <button
             type="button"
-            className="story-map-tool"
+            className="story-map-tool story-map-tool-place"
             aria-pressed={satelliteOn}
             onClick={toggleSatellite}
           >
@@ -658,15 +776,45 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
             )
           : null}
 
-        <div className="story-map-credits">
+        <button type="button" className="story-map-fit" onClick={fitStoryBounds}>
+          See the whole map
+        </button>
+
+        <div className="story-map-credits story-map-credits-map">
           {satelliteOn ? <p>{STORY_MAP_ATTRIBUTION.eox}</p> : null}
           <p>{STORY_MAP_ATTRIBUTION.openBible}</p>
           <p>Soft watercolor illustrations from the Bible Stories for Little Hearts books.</p>
         </div>
+        </div>
+
+        <div className="story-map-dock">
+          <p className="story-map-dock-lead">Tap a friend to visit their story</p>
+          <div className="story-map-chips">
+            {stops.map((stop) => {
+              const images = pinImageSet(stop.slug);
+              return (
+                <button
+                  key={stop.slug}
+                  type="button"
+                  className="story-map-chip"
+                  onClick={() => openStop(stop)}
+                >
+                  <span className="story-map-chip-face">
+                    <img src={images.src} srcSet={images.srcSet} sizes="72px" alt="" width={72} height={72} decoding="async" />
+                  </span>
+                  <span className="story-map-chip-name">{stop.characterName}</span>
+                  <span className="story-map-chip-story">{stop.placeName}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="story-map-credits story-map-credits-dock">
+            {satelliteOn ? <p>{STORY_MAP_ATTRIBUTION.eox}</p> : null}
+            <p>{STORY_MAP_ATTRIBUTION.openBible}</p>
+            <p>Soft watercolor illustrations from the Bible Stories for Little Hearts books.</p>
+          </div>
+        </div>
       </div>
-      <button type="button" className="story-map-fit" onClick={fitStoryBounds}>
-        See the whole map
-      </button>
       {children}
     </div>
   );

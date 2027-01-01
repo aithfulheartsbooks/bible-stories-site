@@ -17,6 +17,18 @@ export const STORY_MAP_BOUNDS = {
   north: 42,
 } as const;
 
+function mercatorY(latitude: number) {
+  const rad = (latitude * Math.PI) / 180;
+  return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+}
+
+/** Width divided by height of the painted map in Web Mercator. */
+export const STORY_MAP_FRAME_ASPECT =
+  ((STORY_MAP_BOUNDS.east - STORY_MAP_BOUNDS.west) / 360) *
+  ((2 * Math.PI) / (mercatorY(STORY_MAP_BOUNDS.north) - mercatorY(STORY_MAP_BOUNDS.south)));
+
+export const STORY_MAP_PORTRAIT_QUERY = "(max-width: 767px) and (orientation: portrait)";
+
 export const STORY_MAP_TILES = {
   minZoom: 5,
   maxZoom: 7,
