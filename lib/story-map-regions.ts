@@ -1,6 +1,19 @@
 import type { StoryMapBookSlug, StoryMapStop } from "@/data/story-map-stops";
 
 export const STORY_MAP_CLUSTER_ANCHOR_PX = 56;
+export const STORY_MAP_PIN_NUDGE_PX = 24;
+export const STORY_MAP_PIN_LEADER_PX = 8;
+
+const REGION_LABEL_ORDER: StoryMapRegionId[] = [
+  "anatolia-greece",
+  "ararat",
+  "egypt-sinai",
+  "holy-land",
+  "galilee",
+  "damascus",
+  "mesopotamia",
+  "esther",
+];
 
 export type StoryMapRegionId =
   | "mesopotamia"
@@ -132,6 +145,40 @@ export function storyMapStopCanCluster(stop: StoryMapStop) {
   return Boolean(region?.clusters) && stop.displayLon == null;
 }
 
-export function storyMapClusterName(count: number, region: StoryMapRegion) {
-  return `${count} stories in ${region.label}`;
+export function storyMapClusterRegions(stops: Array<StoryMapStop | { stop: StoryMapStop }>) {
+  const ids: StoryMapRegionId[] = [];
+  for (const item of stops) {
+    const stop = "stop" in item ? item.stop : item;
+    const id = storyMapRegionId(stop);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids
+    .slice()
+    .sort((a, b) => REGION_LABEL_ORDER.indexOf(a) - REGION_LABEL_ORDER.indexOf(b))
+    .map((id) => STORY_MAP_REGIONS[id]);
+}
+
+export function storyMapMajorityRegion(stops: Array<StoryMapStop | { stop: StoryMapStop }>) {
+  const counts = new Map<StoryMapRegionId, number>();
+  for (const item of stops) {
+    const stop = "stop" in item ? item.stop : item;
+    const id = storyMapRegionId(stop);
+    if (!id) continue;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  let best: StoryMapRegionId | null = null;
+  for (const [id, count] of counts) {
+    if (!best || count > (counts.get(best) ?? 0)) best = id;
+  }
+  return best ? STORY_MAP_REGIONS[best] : null;
+}
+
+export function storyMapClusterName(count: number, region: StoryMapRegion | StoryMapRegion[]) {
+  const regions = Array.isArray(region) ? region : [region];
+  const labels = regions.map((item) => item.label);
+  const place =
+    labels.length <= 1
+      ? labels[0] ?? "this map"
+      : `${labels.slice(0, -1).join(", ")} & ${labels[labels.length - 1]}`;
+  return `${count} stories in ${place}`;
 }

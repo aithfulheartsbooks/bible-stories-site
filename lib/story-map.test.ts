@@ -236,6 +236,13 @@ test("every pin stop belongs to one clustering region", () => {
   assert.equal(storyMapClusterName(5, storyMapRegion(STORY_MAP_STOPS["daniel-and-the-lions"])!), "5 stories in Mesopotamia");
   assert.equal(storyMapClusterName(17, storyMapRegion(STORY_MAP_STOPS["the-easter-story"])!), "17 stories in the Holy Land");
   assert.equal(storyMapClusterName(3, storyMapRegion(STORY_MAP_STOPS["the-birth-of-moses"])!), "3 stories in Egypt & Sinai");
+  assert.equal(
+    storyMapClusterName(6, [
+      storyMapRegion(STORY_MAP_STOPS["jesus-calms-the-storm"])!,
+      storyMapRegion(STORY_MAP_STOPS["saul-becomes-paul"])!,
+    ]),
+    "6 stories in Galilee & Damascus",
+  );
 });
 
 test("only Esther uses a display longitude inside the painted map", () => {
