@@ -117,7 +117,7 @@ test("card surfaces opt into the shared more-about link", () => {
     /className="inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3.5 text-sm font-semibold text-cream shadow-md transition-all hover:scale-105 hover:bg-chestnut"/,
   );
   assert.match(card, /Find on Amazon →/);
-  assert.match(churches, /faithriversstudio|ETSY_SHOP_URL/);
+  assert.match(churches, /ETSY_SHOP_URL/);
   assert.match(churches, /Shop the series on Amazon →/);
   assert.match(churches, /Visit our Etsy shop/);
 });
