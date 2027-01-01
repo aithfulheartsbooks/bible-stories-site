@@ -1,6 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Map as LeafletMap, Marker as LeafletMarker, TileLayer } from "leaflet";
 import {
@@ -39,11 +40,10 @@ import {
   trackMapRealPlaceToggle,
   trackMapView,
 } from "@/lib/analytics-traffic";
-import {
-  STORY_MAP_LOOK_AROUND_EVENT,
-  storyMapLookAroundAvailable,
-} from "@/lib/story-map-streetview";
-import LookAroundOverlay from "./LookAroundOverlay";
+import { storyMapLookAroundAvailable } from "@/lib/story-map-look-around";
+import { LookAroundContext } from "./LookAroundContext";
+
+const LookAroundOverlay = dynamic(() => import("./LookAroundOverlay"), { ssr: false });
 
 type LeafletModule = typeof import("leaflet");
 
@@ -2171,17 +2171,28 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     };
   }, [activeStop, closeStop, toolbarHost]);
 
+  const closeLookAround = useCallback(() => {
+    const stopId = lookAroundStopIdRef.current;
+    setLookAroundStopId(null);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(`.story-map-card .story-map-look-around[data-stop-id="${stopId}"]`)
+        ?.focus();
+    });
+  }, []);
+
+  const openLookAround = useCallback((stopId: string) => {
+    if (!storyMapLookAroundAvailable(stopId)) return;
+    if (lookAroundStopIdRef.current === stopId) return;
+    setLookAroundStopId(stopId);
+    trackMapLookAroundOpen(window, { stop_id: stopId });
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && lookAroundStopIdRef.current) {
         event.preventDefault();
-        const stopId = lookAroundStopIdRef.current;
-        setLookAroundStopId(null);
-        window.requestAnimationFrame(() => {
-          document
-            .querySelector<HTMLButtonElement>(`.story-map-card .story-map-look-around[data-stop-id="${stopId}"]`)
-            ?.focus();
-        });
+        closeLookAround();
         return;
       }
       if (event.key === "Escape" && activeSlug) {
@@ -2208,29 +2219,20 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeSlug, closeStop, openStop]);
-
-  const closeLookAround = useCallback(() => {
-    const stopId = lookAroundStopIdRef.current;
-    setLookAroundStopId(null);
-    window.requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLButtonElement>(`.story-map-card .story-map-look-around[data-stop-id="${stopId}"]`)
-        ?.focus();
-    });
-  }, []);
+  }, [activeSlug, closeLookAround, closeStop, openStop]);
 
   useEffect(() => {
-    const onLookAround = (event: Event) => {
-      const stopId = (event as CustomEvent<{ stopId?: string }>).detail?.stopId;
-      if (!stopId || !storyMapLookAroundAvailable(stopId)) return;
-      if (lookAroundStopIdRef.current === stopId) return;
-      setLookAroundStopId(stopId);
-      trackMapLookAroundOpen(window, { stop_id: stopId });
+    if (!lookAroundStopId) return;
+    const blocked = [
+      document.querySelector(".story-map-shell"),
+      document.querySelector(".story-map-stops"),
+      document.querySelector(".story-map-card"),
+    ];
+    for (const node of blocked) node?.setAttribute("inert", "");
+    return () => {
+      for (const node of blocked) node?.removeAttribute("inert");
     };
-    window.addEventListener(STORY_MAP_LOOK_AROUND_EVENT, onLookAround);
-    return () => window.removeEventListener(STORY_MAP_LOOK_AROUND_EVENT, onLookAround);
-  }, []);
+  }, [lookAroundStopId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2327,6 +2329,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   };
 
   return (
+    <LookAroundContext.Provider value={openLookAround}>
     <div
       className={`story-map-page${enhanced ? " is-enhanced" : ""}${activeStop ? " is-card-open" : ""}${mapReady ? " is-map-ready" : ""}${satelliteOn ? " is-satellite" : ""}${satelliteLoading ? " is-place-loading" : ""}${lookAroundStopId ? " is-look-around" : ""}`}
       style={{ ["--story-map-aspect" as string]: STORY_MAP_FRAME_ASPECT.toFixed(4) }}
@@ -2469,6 +2472,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       {children}
       {lookAroundStopId ? <LookAroundOverlay stopId={lookAroundStopId} onClose={closeLookAround} /> : null}
     </div>
+    </LookAroundContext.Provider>
   );
 }
 

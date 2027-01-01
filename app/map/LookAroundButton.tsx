@@ -1,11 +1,11 @@
 "use client";
 
-import {
-  STORY_MAP_LOOK_AROUND_EVENT,
-  storyMapLookAroundAvailable,
-} from "@/lib/story-map-streetview";
+import { useContext } from "react";
+import { storyMapLookAroundAvailable } from "@/lib/story-map-look-around";
+import { LookAroundContext } from "./LookAroundContext";
 
 export default function LookAroundButton({ stopId }: { stopId: string }) {
+  const openLookAround = useContext(LookAroundContext);
   if (!storyMapLookAroundAvailable(stopId)) return null;
 
   return (
@@ -13,13 +13,11 @@ export default function LookAroundButton({ stopId }: { stopId: string }) {
       type="button"
       className="story-map-look-around"
       data-stop-id={stopId}
-      onClick={() => {
-        window.dispatchEvent(
-          new CustomEvent(STORY_MAP_LOOK_AROUND_EVENT, { detail: { stopId } }),
-        );
-      }}
+      aria-label="Look around"
+      onClick={() => openLookAround(stopId)}
     >
-      Look around
+      <span className="story-map-look-around-label">Look around</span>
+      <span className="story-map-look-around-short" aria-hidden="true">Look</span>
     </button>
   );
 }

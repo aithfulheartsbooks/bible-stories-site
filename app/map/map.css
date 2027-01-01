@@ -51,6 +51,13 @@
   pointer-events: auto;
 }
 
+.story-map-page.is-enhanced.is-card-open .story-map-card-scroll {
+  margin-bottom: 0.7rem;
+  padding-bottom: 1rem;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 0.9rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 0.9rem), transparent 100%);
+}
+
 body:has(.story-map-page) #ask-angel-btn,
 body:has(.story-map-page) #ask-angel-panel,
 body:has(.story-map-page) #ask-angel-overlay,
@@ -549,7 +556,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  padding: 0 1rem 0.6rem;
+  padding: 0 1rem 0.85rem;
 }
 
 .story-map-card-footer {
@@ -667,6 +674,10 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   border: 1px solid rgba(217, 119, 87, 0.35);
   background: #fff;
   color: #7a5640;
+}
+
+.story-map-look-around-short {
+  display: none;
 }
 
 .story-map-look-around-layer {
@@ -1071,7 +1082,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card-scroll {
-    min-height: 4.75rem;
+    min-height: 2.6rem;
+    margin-bottom: 0.55rem;
   }
 
   .story-map-page.is-card-open .story-map-card-handle {
@@ -1175,7 +1187,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card-scroll {
-    min-height: 4.5rem;
+    min-height: 3.2rem;
+    margin-bottom: 0.45rem;
   }
 
   .story-map-page.is-card-open .story-map-card-footer {
@@ -1193,7 +1206,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card:has(.story-map-look-around) .story-map-card-scroll {
-    min-height: 3.4rem;
+    min-height: 2.6rem;
   }
 
   .story-map-page.is-card-open .story-map-card:has(.story-map-look-around) .story-map-navrow {
@@ -1519,7 +1532,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card-scroll {
-    min-height: 3.6rem;
+    min-height: 2.2rem;
+    margin-bottom: 0.55rem;
   }
 
   .story-map-page.is-card-open .story-map-card-head h3 {
@@ -1540,7 +1554,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card:has(.story-map-look-around) .story-map-card-footer {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(7.5rem, 1fr) auto auto;
   }
 
   .story-map-page.is-card-open .story-map-card:has(.story-map-look-around) .story-map-primary {
@@ -1593,9 +1607,31 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-page.is-card-open .story-map-look-around {
     flex: 0 0 auto;
     width: auto;
+    min-width: 44px;
     padding-left: 0.7rem;
     padding-right: 0.7rem;
     white-space: nowrap;
+    font-size: 0.92rem;
+  }
+
+  .story-map-page.is-card-open .story-map-look-around-label {
+    display: none;
+  }
+
+  .story-map-page.is-card-open .story-map-look-around-short {
+    display: inline;
+  }
+
+  .story-map-page.is-card-open .story-map-card:has(.story-map-look-around) a.story-map-secondary {
+    white-space: nowrap;
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+    font-size: 0.86rem;
+    line-height: 1.15;
+  }
+
+  .story-map-page.is-card-open .story-map-card-scroll {
+    padding-bottom: 0.7rem;
   }
 
   .story-map-card-handle {
@@ -1631,8 +1667,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   }
 
   .story-map-page.is-card-open .story-map-card-footer {
-    padding-top: 0.2rem;
-    padding-bottom: max(0.1rem, env(safe-area-inset-bottom));
+    padding-top: 0.35rem;
+    padding-bottom: max(0.2rem, env(safe-area-inset-bottom));
   }
 
   .story-map-page.is-card-open .story-map-actions {

@@ -1,5 +1,11 @@
 import { isStoryMapStopId } from "@/lib/story-map";
 import type { StoryMapStopId } from "@/data/story-map-stops";
+import {
+  storyMapGoogleMapsEmbedKey,
+  storyMapLookAroundAvailable,
+} from "@/lib/story-map-look-around";
+
+export { storyMapGoogleMapsEmbedKey, storyMapLookAroundAvailable };
 
 export type StoryMapStreetView = {
   pano: string;
@@ -20,7 +26,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 205,
     pitch: 5,
     fov: 90,
-    label: "Snowy top of Mount Ararat under blue sky",
+    label: "the snowy top of Mount Ararat under a blue sky",
     copyright: "© Ahmed Chaaban",
   },
   babel: {
@@ -28,7 +34,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 48,
     pitch: 5,
     fov: 90,
-    label: "Tall brick walls of ancient Babylon",
+    label: "the tall brick walls of ancient Babylon",
     copyright: "© فيصل الراوي",
   },
   joseph: {
@@ -36,7 +42,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 65,
     pitch: 5,
     fov: 90,
-    label: "Ancient stone walls in the city of Hebron",
+    label: "the ancient stone walls in the city of Hebron",
     copyright: "© Josh (Starbuck888)",
   },
   "birth-of-moses": {
@@ -44,7 +50,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 30,
     pitch: 0,
     fov: 90,
-    label: "Wide waters and sandy bank of the Nile",
+    label: "the wide waters and sandy bank of the Nile",
     copyright: "© اوراق الياسمين",
   },
   joshua: {
@@ -52,7 +58,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 202,
     pitch: 0,
     fov: 90,
-    label: "Old ruins and hills of ancient Jericho",
+    label: "the old ruins and hills of ancient Jericho",
     copyright: "© Matteo Debilio",
   },
   gideon: {
@@ -60,7 +66,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 12,
     pitch: 0,
     fov: 90,
-    label: "Green fields and low stone walls near Harod",
+    label: "the green fields and low stone walls near Harod",
     copyright: "© ADAR RASHOOK",
   },
   samuel: {
@@ -68,7 +74,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 100,
     pitch: 0,
     fov: 90,
-    label: "Olive trees growing beside ancient Shiloh ruins",
+    label: "the olive trees growing beside the ancient Shiloh ruins",
     copyright: "© ScripturePlus",
   },
   david: {
@@ -76,7 +82,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 180,
     pitch: 0,
     fov: 90,
-    label: "Green fields and hills in the Valley of Elah",
+    label: "the green fields and hills in the Valley of Elah",
     copyright: "© BAKILI - Film",
   },
   elijah: {
@@ -84,7 +90,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 110,
     pitch: 0,
     fov: 90,
-    label: "Red rocky mountains of Mount Sinai",
+    label: "the red rocky mountains of Mount Sinai",
     copyright: "© Zoltán Tóth",
   },
   elisha: {
@@ -92,7 +98,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 100,
     pitch: 0,
     fov: 90,
-    label: "Green valleys seen from the Carmel mountains",
+    label: "the green valleys seen from the Carmel mountains",
     copyright: "© Dan Katzuv",
   },
   esther: {
@@ -100,7 +106,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 68,
     pitch: 5,
     fov: 90,
-    label: "Large ancient walls at Susa, Esther's city",
+    label: "the large ancient walls at Susa, Esther's city",
     copyright: "© Saeed Ghadessi",
   },
   "fiery-furnace": {
@@ -108,7 +114,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 110,
     pitch: 0,
     fov: 90,
-    label: "Dry ground and ancient brick walls of Babylon",
+    label: "the dry ground and ancient brick walls of Babylon",
     copyright: "© Wesam Qithara",
   },
   daniel: {
@@ -116,7 +122,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 175,
     pitch: 0,
     fov: 90,
-    label: "Wide ruins of the ancient city of Babylon",
+    label: "the wide ruins of the ancient city of Babylon",
     copyright: "© Michael and Angela Ballard",
   },
   jonah: {
@@ -124,7 +130,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 70,
     pitch: -5,
     fov: 90,
-    label: "Open earth mounds of ancient Nineveh",
+    label: "the open earth mounds of ancient Nineveh",
     copyright: "© Ethar",
   },
   christmas: {
@@ -132,7 +138,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 270,
     pitch: 0,
     fov: 90,
-    label: "Stone courtyard beside Bethlehem's Nativity churches",
+    label: "the stone courtyard beside Bethlehem's Nativity churches",
     copyright: "© ‫يلا معانا ع فلسطين (‪Come with us to Palestine‬‏)‬‎",
   },
   "calms-storm": {
@@ -140,7 +146,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 340,
     pitch: 0,
     fov: 90,
-    label: "Cloudy sky over the Sea of Galilee",
+    label: "the cloudy sky over the Sea of Galilee",
     copyright: "© ישראל דן רווח",
   },
   "feeding-5000": {
@@ -148,7 +154,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 68,
     pitch: 0,
     fov: 90,
-    label: "Pebble shore beside the Sea of Galilee",
+    label: "the pebble shore beside the Sea of Galilee",
     copyright: "© 私の名前はマスカー・ポーン",
   },
   "walks-on-water": {
@@ -156,7 +162,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 300,
     pitch: -5,
     fov: 90,
-    label: "Open water of the Sea of Galilee",
+    label: "the open water of the Sea of Galilee",
     copyright: "© ישראל דן רווח",
   },
   "lost-sheep": {
@@ -164,7 +170,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 90,
     pitch: 0,
     fov: 90,
-    label: "Ancient stone ruins of the Capernaum synagogue",
+    label: "the ancient stone ruins of the Capernaum synagogue",
     copyright: "© ScripturePlus",
   },
   "good-samaritan": {
@@ -172,7 +178,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 180,
     pitch: 0,
     fov: 90,
-    label: "Rocky hills on the road down to Jericho",
+    label: "the rocky hills on the road down to Jericho",
     copyright: "© 2027 Google",
   },
   "prodigal-son": {
@@ -180,7 +186,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 0,
     pitch: 0,
     fov: 90,
-    label: "Dry desert hills in the Judean wilderness",
+    label: "the dry desert hills in the Judean wilderness",
     copyright: "© Alexander Shalit (Alex)",
   },
   "welcomes-children": {
@@ -188,7 +194,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 0,
     pitch: 0,
     fov: 90,
-    label: "Trees and a shady path near the Jordan River",
+    label: "the trees and a shady path near the Jordan River",
     copyright: "© 2027 Google",
   },
   zacchaeus: {
@@ -196,7 +202,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 350,
     pitch: 0,
     fov: 90,
-    label: "Open fields near the city of Jericho",
+    label: "the open fields near the city of Jericho",
     copyright: "© 2027 Google",
   },
   easter: {
@@ -204,7 +210,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 9,
     pitch: 0,
     fov: 90,
-    label: "Rock tomb entrance in the Garden Tomb, Jerusalem",
+    label: "the rock tomb entrance in the Garden Tomb, Jerusalem",
     copyright: "© Miguel Nicolaevsky",
   },
   "paul-and-silas": {
@@ -212,7 +218,7 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 80,
     pitch: -5,
     fov: 90,
-    label: "Ancient ruins beneath the hill at Philippi",
+    label: "the ancient ruins beneath the hill at Philippi",
     copyright: "© Oleksandr Moskalenko",
   },
   "armor-of-god": {
@@ -220,27 +226,12 @@ export const STORY_MAP_STREET_VIEWS = {
     heading: 150,
     pitch: 0,
     fov: 90,
-    label: "Marble ruins of the ancient city of Ephesus",
+    label: "the marble ruins of the ancient city of Ephesus",
     copyright: "© Nusret Kaymakçı",
   },
 } as const satisfies Partial<Record<StoryMapStopId, StoryMapStreetView>>;
 
 export const STORY_MAP_STREET_VIEW_STOP_IDS = Object.keys(STORY_MAP_STREET_VIEWS) as StoryMapStopId[];
-
-export const STORY_MAP_LOOK_AROUND_EVENT = "story-map-look-around";
-
-export const STORY_MAP_STREET_VIEW_LEFT_OUT = [
-  "creation",
-  "adam-and-eve",
-  "moses",
-  "ruth",
-  "solomon",
-  "nehemiah",
-  "cana",
-  "lazarus",
-  "pentecost",
-  "paul-conversion",
-] as const satisfies readonly StoryMapStopId[];
 
 for (const id of Object.keys(STORY_MAP_STREET_VIEWS)) {
   if (!isStoryMapStopId(id)) {
@@ -248,23 +239,9 @@ for (const id of Object.keys(STORY_MAP_STREET_VIEWS)) {
   }
 }
 
-export function storyMapGoogleMapsEmbedKey(
-  value: string | undefined = process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY,
-): string | null {
-  const key = value?.trim() ?? "";
-  return key.length > 0 ? key : null;
-}
-
 export function storyMapStreetView(stopId: string): StoryMapStreetView | null {
   if (!isStoryMapStopId(stopId)) return null;
   return STORY_MAP_STREET_VIEWS[stopId as keyof typeof STORY_MAP_STREET_VIEWS] ?? null;
-}
-
-export function storyMapLookAroundAvailable(
-  stopId: string,
-  key: string | null = storyMapGoogleMapsEmbedKey(),
-): boolean {
-  return Boolean(key && storyMapStreetView(stopId));
 }
 
 export function storyMapStreetViewEmbedUrl(key: string, view: StoryMapStreetView): string {
