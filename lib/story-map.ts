@@ -13,13 +13,13 @@ export const STORY_MAP_PATH = "/map";
 export const STORY_MAP_BOUNDS = {
   west: 24,
   south: 24,
-  east: 48,
+  east: 47.04,
   north: 42,
 } as const;
 
 export const STORY_MAP_TILES = {
-  minZoom: 4,
-  maxZoom: 9,
+  minZoom: 5,
+  maxZoom: 8,
   tileSize: 256,
   url: "/map/tiles/{z}/{x}/{y}.webp",
 } as const;

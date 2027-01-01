@@ -56,9 +56,143 @@ function writeStopHash(stop: StoryMapStop | null) {
   window.history.replaceState(window.history.state, "", next);
 }
 
+function chromeRects(map: LeafletMap) {
+  const mapBox = map.getContainer().getBoundingClientRect();
+  const selectors = [
+    ".story-map-title-card",
+    ".story-map-home",
+    ".story-map-hint",
+    ".story-map-fit",
+    ".story-map-tools",
+    ".story-map-credits",
+  ];
+  return selectors.flatMap((selector) => {
+    const node = document.querySelector(selector);
+    if (!node) return [];
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return [];
+    return [
+      {
+        left: rect.left - mapBox.left,
+        top: rect.top - mapBox.top,
+        right: rect.right - mapBox.left,
+        bottom: rect.bottom - mapBox.top,
+      },
+    ];
+  });
+}
+
+function pinIsClear(point: { x: number; y: number }, map: LeafletMap) {
+  const radius = 34;
+  const size = map.getSize();
+  const pin = {
+    left: point.x - radius,
+    top: point.y - radius,
+    right: point.x + radius,
+    bottom: point.y + radius,
+  };
+  if (pin.left < 8 || pin.top < 8 || pin.right > size.x - 8 || pin.bottom > size.y - 8) return false;
+  return !chromeRects(map).some(
+    (box) => pin.left < box.right + 6 && pin.right > box.left - 6 && pin.top < box.bottom + 6 && pin.bottom > box.top - 6,
+  );
+}
+
+function panMapBy(map: LeafletMap, dx: number, dy: number) {
+  const size = map.getSize();
+  const target = map.containerPointToLatLng([size.x / 2 + dx, size.y / 2 + dy]);
+  // setView clamps to maxBounds. panBy can leave the view outside, and Leaflet
+  // then animates back on moveend, which undoes the framing.
+  map.setView(target, map.getZoom(), { animate: false });
+}
+
+function panPinsIntoSafeView(map: LeafletMap, stops: readonly StoryMapStop[]) {
+  const size = map.getSize();
+  const safe = { left: 12, top: 12, right: size.x - 12, bottom: size.y - 12 };
+  const points = stops.map((stop) => map.latLngToContainerPoint([stop.latitude, stop.longitude]));
+  const start = map.getCenter();
+  const zoom = map.getZoom();
+  let bestCenter = start;
+  let bestVisible = -1;
+  let bestOffset = Number.POSITIVE_INFINITY;
+
+  for (let mask = 1; mask < 1 << points.length; mask += 1) {
+    const subset = points.filter((_, index) => mask & (1 << index));
+    const minX = Math.min(...subset.map((point) => point.x));
+    const maxX = Math.max(...subset.map((point) => point.x));
+    const minY = Math.min(...subset.map((point) => point.y));
+    const maxY = Math.max(...subset.map((point) => point.y));
+    const boxW = maxX - minX + 68;
+    const boxH = maxY - minY + 68;
+    const dx = (minX + maxX) / 2 - (safe.left + safe.right) / 2;
+    const dy = (minY + maxY) / 2 - (safe.top + safe.bottom) / 2;
+    const nudges: Array<[number, number]> = [
+      [0, 0],
+      [0, 48],
+      [0, 96],
+      [0, 144],
+      [0, -48],
+      [0, -96],
+      [0, -144],
+      [-48, 0],
+      [48, 0],
+      [-120, 0],
+      [120, 0],
+      [-120, -48],
+      [120, -48],
+      [-48, -96],
+      [48, -96],
+    ];
+    for (const [nx, ny] of nudges) {
+      map.setView(start, zoom, { animate: false });
+      panMapBy(map, dx + nx, dy + ny);
+
+      const clearPoints = stops
+        .map((stop) => map.latLngToContainerPoint([stop.latitude, stop.longitude]))
+        .filter((point) => pinIsClear(point, map));
+      const visible = clearPoints.length;
+      const offset =
+        clearPoints.length === 0
+          ? Number.POSITIVE_INFINITY
+          : clearPoints.reduce((sum, point) => sum + Math.hypot(point.x - size.x / 2, point.y - size.y / 2), 0) /
+            clearPoints.length;
+
+      if (visible > bestVisible || (visible === bestVisible && offset < bestOffset)) {
+        bestVisible = visible;
+        bestOffset = offset;
+        bestCenter = map.getCenter();
+      }
+    }
+  }
+
+  if (bestVisible < 0) {
+    const minX = Math.min(...points.map((point) => point.x));
+    const maxX = Math.max(...points.map((point) => point.x));
+    const minY = Math.min(...points.map((point) => point.y));
+    const maxY = Math.max(...points.map((point) => point.y));
+    map.setView(start, zoom, { animate: false });
+    panMapBy(
+      map,
+      (minX + maxX) / 2 - (safe.left + safe.right) / 2,
+      (minY + maxY) / 2 - (safe.top + safe.bottom) / 2,
+    );
+    return;
+  }
+
+  map.setView(bestCenter, zoom, { animate: false });
+}
+
+function framePinsClearOfChrome(map: LeafletMap, stops: readonly StoryMapStop[], cover: number) {
+  // Stay at cover zoom so the painted bounds fill the viewport. Zooming in can
+  // uncover one pin, but it also hides the other stops and letterboxes nothing
+  // only because the art is cropped tighter.
+  map.setView(map.getCenter(), cover, { animate: false });
+  panPinsIntoSafeView(map, stops);
+}
+
 export default function StoryMapClient({ children }: { children: ReactNode }) {
   const stops = useMemo(() => storyMapStopsInBibleOrder(), []);
   const mapNode = useRef<HTMLDivElement | null>(null);
+  const mapStartingRef = useRef(false);
   const mapRef = useRef<LeafletMap | null>(null);
   const leafletRef = useRef<LeafletModule | null>(null);
   const markersRef = useRef<Map<StoryMapBookSlug, LeafletMarker>>(new Map());
@@ -79,49 +213,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   const activeStop = activeSlug ? stops.find((stop) => stop.slug === activeSlug) ?? null : null;
   activeStopRef.current = activeStop;
 
-  const overviewPadding = useCallback(() => {
-    const map = mapRef.current;
-    const size = map?.getSize();
-    const mapBox = map?.getContainer().getBoundingClientRect();
-    const pinPad = 36;
-    let top = pinPad;
-    let left = pinPad;
-    let right = pinPad;
-    let bottom = pinPad;
-    if (!size || !mapBox) {
-      return { paddingTopLeft: [left, top] as [number, number], paddingBottomRight: [right, bottom] as [number, number] };
-    }
-
-    const title = document.querySelector(".story-map-title-card")?.getBoundingClientRect();
-    if (title) top = Math.max(top, title.bottom - mapBox.top + 16);
-
-    const credits = document.querySelector(".story-map-credits")?.getBoundingClientRect();
-    if (credits && credits.height > 0) {
-      if (credits.top > mapBox.top + mapBox.height / 2) {
-        bottom = Math.max(bottom, mapBox.bottom - credits.top + 12);
-      } else {
-        top = Math.max(top, credits.bottom - mapBox.top + 12);
-      }
-    }
-
-    const tools = document.querySelector(".story-map-tools")?.getBoundingClientRect();
-    if (tools) {
-      right = Math.max(right, Math.min(56, mapBox.right - tools.left + 8));
-    }
-
-    const fit = document.querySelector(".story-map-fit")?.getBoundingClientRect();
-    if (fit && fit.top > mapBox.top + mapBox.height / 2) {
-      bottom = Math.max(bottom, mapBox.bottom - fit.top + 8);
-    }
-
-    const maxPadX = Math.max(pinPad, size.x - 160);
-    const maxPadY = Math.max(pinPad, size.y - 160);
-    return {
-      paddingTopLeft: [Math.min(left, maxPadX), Math.min(top, maxPadY)] as [number, number],
-      paddingBottomRight: [Math.min(right, maxPadX), Math.min(bottom, maxPadY)] as [number, number],
-    };
-  }, []);
-
   const fitStoryBounds = useCallback(() => {
     const map = mapRef.current;
     const leaflet = leafletRef.current;
@@ -130,15 +221,20 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       [STORY_MAP_BOUNDS.south, STORY_MAP_BOUNDS.west],
       [STORY_MAP_BOUNDS.north, STORY_MAP_BOUNDS.east],
     );
-    const padding = overviewPadding();
-    const snap = map.options.zoomSnap;
-    map.options.zoomSnap = 0;
-    map.fitBounds(bounds, {
-      animate: false,
-      ...padding,
-    });
-    map.options.zoomSnap = snap;
-  }, [overviewPadding]);
+    map.stop();
+    map.invalidateSize();
+    map.setMinZoom(STORY_MAP_TILES.minZoom);
+    // inside:true is Leaflet's cover zoom, so the painted bounds fill the viewport.
+    const cover = map.getBoundsZoom(bounds, true);
+    map.setMinZoom(cover);
+    map.setMaxBounds(bounds);
+    // Cover zoom fills the viewport. Then pan so as many stops as possible sit
+    // clear of the title, hint, and controls. A narrow phone cannot show every
+    // stop at this zoom, so the view keeps the largest clear group on screen.
+    map.setView(bounds.getCenter(), cover, { animate: false });
+    framePinsClearOfChrome(map, stops, cover);
+    map.options.zoomAnimation = !prefersReducedMotion();
+  }, [stops]);
 
   const revealStop = useCallback((stop: StoryMapStop) => {
     const map = mapRef.current;
@@ -171,7 +267,11 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
     const desiredX = (left + right) / 2;
     const desiredY = (top + bottom) / 2;
-    map.panBy([point.x - desiredX, point.y - desiredY], { animate: !prefersReducedMotion() });
+    const nextCenter = map.containerPointToLatLng([
+      size.x / 2 + (point.x - desiredX),
+      size.y / 2 + (point.y - desiredY),
+    ]);
+    map.setView(nextCenter, map.getZoom(), { animate: !prefersReducedMotion() });
   }, []);
 
   const flyToStop = useCallback(
@@ -268,7 +368,8 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
     const start = async () => {
       const leaflet = await import("leaflet");
       await loadLeafletCss();
-      if (cancelled || !mapNode.current || mapRef.current) return;
+      if (cancelled || !mapNode.current || mapRef.current || mapStartingRef.current) return;
+      mapStartingRef.current = true;
       leafletRef.current = leaflet;
 
       const bounds = leaflet.latLngBounds(
@@ -281,13 +382,13 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         attributionControl: false,
         minZoom: STORY_MAP_TILES.minZoom,
         maxZoom: STORY_MAP_TILES.maxZoom,
-        maxBounds: bounds.pad(0.18),
-        maxBoundsViscosity: 0.7,
-        zoomSnap: 0.25,
+        maxBounds: bounds,
+        maxBoundsViscosity: 1,
+        zoomSnap: 0,
         zoomDelta: 0.5,
         wheelPxPerZoomLevel: 80,
         inertia: !prefersReducedMotion(),
-        zoomAnimation: !prefersReducedMotion(),
+        zoomAnimation: false,
         fadeAnimation: !prefersReducedMotion(),
         markerZoomAnimation: !prefersReducedMotion(),
       });
@@ -304,14 +405,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       illustrated.addTo(map);
       illustratedRef.current = illustrated;
       map.invalidateSize();
-      const snap = map.options.zoomSnap;
-      map.options.zoomSnap = 0;
-      map.fitBounds(bounds, {
-        animate: false,
-        paddingTopLeft: [40, 120],
-        paddingBottomRight: [72, 140],
-      });
-      map.options.zoomSnap = snap;
+      map.setMinZoom(STORY_MAP_TILES.minZoom);
+      const cover = map.getBoundsZoom(bounds, true);
+      map.setMinZoom(cover);
+      map.setView(bounds.getCenter(), cover, { animate: false });
 
       for (const stop of stops) {
         const images = pinImageSet(stop.slug);
@@ -343,6 +440,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      mapStartingRef.current = false;
       if (idle) window.cancelIdleCallback?.(idle);
       window.clearTimeout(fallback);
       mapRef.current?.remove();
@@ -503,12 +601,10 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
       <div className="story-map-shell">
         <img
           className="story-map-poster"
-          src="/map/poster-780.webp"
-          srcSet="/map/poster-780.webp 780w, /map/poster.webp 1400w, /map/poster-2160.webp 2160w"
-          sizes="100vw"
-          alt="Illustrated storybook map of the Bible lands, placeholder until the finished painting arrives"
-          width={1400}
-          height={1261}
+          src="/map/lqip.webp"
+          alt="Illustrated storybook map of the Bible lands"
+          width={7680}
+          height={7209}
           fetchPriority="high"
         />
         <div ref={mapNode} className="story-map-canvas" />
@@ -517,7 +613,7 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
           <div className="story-map-title-card">
             <p className="story-map-kicker">Phase 1 preview</p>
             <h1>Bible Story Map</h1>
-            <p>Tap a friend to visit their story. Pinch or drag to look around.</p>
+            <p className="story-map-lead">Tap a friend to visit their story. Pinch or drag to look around.</p>
           </div>
           <a className="story-map-home" href="/">
             Home
@@ -573,7 +669,6 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
         <div className="story-map-credits">
           {satelliteOn ? <p>{STORY_MAP_ATTRIBUTION.eox}</p> : null}
           <p>{STORY_MAP_ATTRIBUTION.openBible}</p>
-          <p>Placeholder map art until the finished illustration is swapped in.</p>
           <p>Soft watercolor illustrations from the Bible Stories for Little Hearts books.</p>
         </div>
       </div>

@@ -176,11 +176,13 @@ test("satellite tiles stay on the commercial 2016 EOX layer", () => {
     minZoom: number;
     bounds: { west: number; south: number; east: number; north: number };
   };
-  assert.equal(manifest.placeholder, true);
+  assert.equal(manifest.placeholder, false);
   assert.equal(manifest.tilePixelSize, 512);
-  assert.equal(manifest.minZoom, 4);
-  assert.deepEqual(manifest.bounds, { west: 24, south: 24, east: 48, north: 42 });
-  assert.equal(fs.existsSync(path.join(root, "public/map/tiles/4")), true);
+  assert.equal(manifest.minZoom, 5);
+  assert.deepEqual(manifest.bounds, { west: 24, south: 24, east: 47.04, north: 42 });
+  assert.equal(fs.existsSync(path.join(root, "public/map/tiles/5")), true);
+  assert.equal(fs.existsSync(path.join(root, "public/map/lqip.webp")), true);
+  assert.equal(fs.existsSync(path.join(root, "art-staging")), false);
   for (const slug of STORY_MAP_BOOK_SLUGS) {
     for (const width of [64, 128, 192, 256]) {
       assert.equal(fs.existsSync(path.join(root, `public/map/pins/${slug}-${width}.webp`)), true);

@@ -95,6 +95,8 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   object-fit: cover;
   object-position: center;
   background: #7eb0c4;
+  filter: blur(18px);
+  transform: scale(1.06);
 }
 
 .story-map-page.is-map-ready .story-map-poster {
@@ -171,6 +173,10 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   color: #7a5640;
 }
 
+.story-map-lead {
+  margin: 0.3rem 0 0;
+}
+
 .story-map-home,
 .story-map-fit {
   display: inline-flex;
@@ -200,17 +206,20 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 .story-map-tools {
   position: absolute;
   z-index: 20;
-  right: 0.7rem;
-  bottom: calc(7.7rem + env(safe-area-inset-bottom));
+  left: 0.7rem;
+  right: auto;
+  top: calc(max(0.7rem, env(safe-area-inset-top)) + 10.1rem);
+  bottom: auto;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.5rem;
 }
 
 .story-map-page.is-card-open .story-map-tools {
   right: auto;
   left: 0.7rem;
+  top: auto;
   bottom: calc(min(52dvh, 27rem) + 0.85rem);
 }
 
@@ -443,8 +452,9 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   position: absolute;
   z-index: 18;
   left: 0.6rem;
-  right: 0.6rem;
+  right: auto;
   bottom: max(0.45rem, env(safe-area-inset-bottom));
+  max-width: min(22rem, calc(100% - 8.5rem));
   border-radius: 0.9rem;
   background: rgba(253, 246, 233, 0.92);
   padding: 0.4rem 0.65rem;
@@ -472,9 +482,9 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 .story-map-hint {
   position: absolute;
   z-index: 19;
-  left: 50%;
-  bottom: calc(5.15rem + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  left: 0.7rem;
+  top: calc(max(0.7rem, env(safe-area-inset-top)) + 7.5rem);
+  max-width: calc(100% - 1.4rem);
   border-radius: 999px;
   background: rgba(253, 246, 233, 0.94);
   padding: 0.4rem 0.85rem;
@@ -485,6 +495,15 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 }
 
 @media (max-width: 430px) {
+  .story-map-title-card .story-map-lead,
+  .story-map-hint {
+    display: none;
+  }
+
+  .story-map-tools {
+    top: calc(max(0.7rem, env(safe-area-inset-top)) + 5.6rem);
+  }
+
   .story-map-credits p:last-child {
     display: none;
   }
@@ -530,12 +549,14 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-page.is-card-open .story-map-tools {
     right: calc(min(26rem, 42vw) + 1.6rem);
     left: auto;
+    top: auto;
     bottom: 5.2rem;
   }
 
   .story-map-page.is-card-open .story-map-credits,
   .story-map-page.is-card-open.is-satellite .story-map-credits {
     display: block;
+    top: auto;
     right: calc(min(26rem, 42vw) + 1.6rem);
     bottom: max(0.45rem, env(safe-area-inset-bottom));
     max-width: none;
@@ -543,6 +564,11 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
 
   .story-map-fit {
     bottom: 5.2rem;
+  }
+
+  .story-map-tools {
+    top: calc(max(0.7rem, env(safe-area-inset-top)) + 10.6rem);
+    bottom: auto;
   }
 }
 
@@ -577,6 +603,7 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
   .story-map-page.is-card-open .story-map-tools {
     right: calc(min(22rem, 54vw) + 1.05rem);
     left: auto;
+    top: auto;
     bottom: 0.8rem;
   }
 
@@ -590,7 +617,11 @@ body:has(.story-map-page) #ask-angel-panel[hidden] {
     max-width: calc(42vw - 0.8rem);
   }
 
-  .story-map-tools,
+  .story-map-tools {
+    top: 3.5rem;
+    bottom: auto;
+  }
+
   .story-map-fit {
     bottom: 0.8rem;
   }

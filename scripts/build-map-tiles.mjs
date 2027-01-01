@@ -2,10 +2,10 @@
 /**
  * Cut a Web Mercator illustration into a zoomable XYZ tile pyramid.
  *
- * Default source: public/map/source/placeholder-bible-lands.webp
- * Real art:      node scripts/build-map-tiles.mjs --source path/to/illustration.png
+ * Default source: public/map/source/bible-lands.webp
+ * Real art:      node scripts/build-map-tiles.mjs --source path/to/illustration.webp
  *
- * Bounds must stay lon 24E–48E, lat 24N–42N. Each XYZ tile is written as a
+ * Bounds are lon 24E–47.04E, lat 24N–42N. Each XYZ tile is written as a
  * 512px WebP (2x) under public/map/tiles/{z}/{x}/{y}.webp so retina phones stay
  * sharp while Leaflet still lays tiles out on a 256 CSS-pixel grid.
  */
@@ -16,14 +16,14 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BOUNDS = { west: 24, south: 24, east: 48, north: 42 };
-const MIN_ZOOM = 4;
-const MAX_ZOOM = 9;
+const BOUNDS = { west: 24, south: 24, east: 47.04, north: 42 };
+const MIN_ZOOM = 5;
+const MAX_ZOOM = 8;
 const TILE = 256;
 const SCALE = 2;
 const TILE_PX = TILE * SCALE;
-const DEFAULT_SOURCE = path.join(ROOT, "public/map/source/placeholder-bible-lands.webp");
-const OCEAN = { r: 126, g: 176, b: 196, alpha: 1 };
+const DEFAULT_SOURCE = path.join(ROOT, "public/map/source/bible-lands.webp");
+let OCEAN = { r: 126, g: 176, b: 196, alpha: 1 };
 
 function argValue(flag) {
   const index = process.argv.indexOf(flag);
@@ -41,11 +41,15 @@ function latToY(lat, zoom) {
   return ((1 - merc / Math.PI) / 2) * TILE * 2 ** zoom;
 }
 
-async function writePoster(source) {
-  const poster = sharp(source, { limitInputPixels: false });
-  await poster.clone().resize({ width: 2160, withoutEnlargement: true }).webp({ quality: 80 }).toFile(path.join(ROOT, "public/map/poster-2160.webp"));
-  await poster.clone().resize({ width: 1400, withoutEnlargement: true }).webp({ quality: 78 }).toFile(path.join(ROOT, "public/map/poster.webp"));
-  await poster.clone().resize({ width: 780, withoutEnlargement: true }).webp({ quality: 76 }).toFile(path.join(ROOT, "public/map/poster-780.webp"));
+async function writeLqip(source) {
+  await sharp(source, { limitInputPixels: false })
+    .resize({ width: 48 })
+    .blur(1.4)
+    .webp({ quality: 42 })
+    .toFile(path.join(ROOT, "public/map/lqip.webp"));
+  for (const stale of ["poster.webp", "poster-780.webp", "poster-2160.webp"]) {
+    fs.rmSync(path.join(ROOT, "public/map", stale), { force: true });
+  }
 }
 
 async function main() {
@@ -60,8 +64,13 @@ async function main() {
 
   const meta = await sharp(source, { limitInputPixels: false }).metadata();
   if (!meta.width || !meta.height) throw new Error("Could not read source size");
+  const corner = await sharp(source, { limitInputPixels: false })
+    .extract({ left: 0, top: 0, width: 1, height: 1 })
+    .raw()
+    .toBuffer();
+  OCEAN = { r: corner[0], g: corner[1], b: corner[2], alpha: 1 };
 
-  await writePoster(source);
+  await writeLqip(source);
 
   let written = 0;
   for (let z = MIN_ZOOM; z <= MAX_ZOOM; z++) {
@@ -135,7 +144,7 @@ async function main() {
     tilePixelSize: TILE_PX,
     format: "webp",
     source: path.relative(ROOT, source),
-    placeholder: path.basename(source).includes("placeholder"),
+    placeholder: false,
     tiles: written,
   };
   fs.writeFileSync(path.join(ROOT, "public/map/tiles/manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
