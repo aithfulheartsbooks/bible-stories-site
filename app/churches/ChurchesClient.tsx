@@ -18,18 +18,20 @@ export default function ChurchesClient() {
   const [theme, setTheme] = useState<string | null>(null);
   const [weekLabel, setWeekLabel] = useState("");
   const [weeklyTheme, setWeeklyTheme] = useState("");
+  const [kitNow, setKitNow] = useState<Date | null>(null);
   const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     const now = new Date();
     const weekly = thisWeeksTheme(now);
+    setKitNow(now);
     setWeeklyTheme(weekly);
     setTheme(weekly);
     setWeekLabel(weekRangeLabel(now));
   }, []);
 
   const active = theme ?? weeklyTheme;
-  const kit = active ? kitForTheme(active) : [];
+  const kit = active && kitNow ? kitForTheme(active, 3, kitNow) : [];
   const isThisWeek = active === weeklyTheme;
 
   return (

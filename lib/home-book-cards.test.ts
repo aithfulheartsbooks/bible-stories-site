@@ -170,7 +170,7 @@ test("weekly churches kits keep the more-about link for every book that week can
   for (let week = 0; week < BOOK_THEMES.length * 2; week++) {
     const date = new Date(start.getTime() + week * 7 * 86_400_000);
     const theme = thisWeeksTheme(date);
-    const kit = kitForTheme(theme);
+    const kit = kitForTheme(theme, 3, date);
     assert.equal(kit.length, 3, `${date.toISOString()} ${theme}`);
 
     for (const [index, book] of kit.entries()) {
@@ -182,19 +182,16 @@ test("weekly churches kits keep the more-about link for every book that week can
     }
   }
 
-  const pickerSeen = new Set<string>();
   for (const theme of BOOK_THEMES) {
-    for (const [index, book] of kitForTheme(theme).entries()) {
+    for (const [index, book] of kitForTheme(theme, 3, start).entries()) {
       const html = renderToStaticMarkup(
         createElement(BookCard, { book, index, moreLinkSurface: "churches" }),
       );
       assertMoreLink(html, book, "data-churches-more-click");
-      pickerSeen.add(book.slug);
     }
   }
 
   assert.ok(seen.size > 0);
-  assert.deepEqual([...pickerSeen].sort(), [...seen].sort());
 });
 
 function escapeRegExp(value: string) {

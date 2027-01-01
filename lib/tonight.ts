@@ -84,17 +84,49 @@ export const BOOK_THEMES = Array.from(
   ),
 );
 
-export function kitForTheme(theme: string, limit = 3) {
-  const primary = availableBooks().filter((book) => book.theme === theme);
-  const rest = availableBooks().filter((book) => book.theme !== theme);
-  return [...primary, ...rest].slice(0, limit);
+const PACIFIC_TIME_ZONE = "America/Los_Angeles";
+
+function pacificYearMonthDay(now: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PACIFIC_TIME_ZONE,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return { year: value("year"), month: value("month"), day: value("day") };
+}
+
+/** Whole weeks since Pacific January 1 of the Pacific calendar year. */
+export function churchesWeekIndex(now: Date = new Date()) {
+  const { year, month, day } = pacificYearMonthDay(now);
+  const start = Date.UTC(year, 0, 1);
+  const today = Date.UTC(year, month - 1, day);
+  return Math.floor((today - start) / (7 * TONIGHT_DAY_MS));
+}
+
+function rotateBooks(list: Book[], start: number, count: number) {
+  if (list.length === 0 || count <= 0) return [];
+  const take = Math.min(count, list.length);
+  return Array.from({ length: take }, (_, index) => list[(start + index) % list.length]);
+}
+
+export function kitForTheme(theme: string, limit = 3, now = new Date()) {
+  const available = availableBooks();
+  const primary = available.filter((book) => book.theme === theme);
+  const rest = available.filter((book) => book.theme !== theme);
+  const cycle =
+    BOOK_THEMES.length === 0 ? 0 : Math.floor(churchesWeekIndex(now) / BOOK_THEMES.length);
+  const start = primary.length === 0 ? 0 : (cycle * limit) % primary.length;
+  const rotated = rotateBooks(primary, start, Math.min(limit, primary.length));
+  return [...rotated, ...rest].slice(0, limit);
 }
 
 export function thisWeeksTheme(now = new Date()) {
   const themes = BOOK_THEMES;
   if (themes.length === 0) return "Love";
-  const start = new Date(now.getFullYear(), 0, 1);
-  const week = Math.floor((now.getTime() - start.getTime()) / (7 * 86_400_000));
+  const week = churchesWeekIndex(now);
   return themes[((week % themes.length) + themes.length) % themes.length];
 }
 
