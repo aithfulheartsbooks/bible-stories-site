@@ -96,6 +96,20 @@ export function storyMapStopFromHash(hash: string): StoryMapStop | null {
   return storyMapStopById(decoded);
 }
 
+/** Accepts `?stop=noah` or `stop=noah`. Unknown, empty, or malformed values return null. */
+export function storyMapStopFromSearch(search: string): StoryMapStop | null {
+  const query = search.startsWith("?") ? search.slice(1) : search;
+  if (!query) return null;
+  const raw = new URLSearchParams(query).get("stop");
+  if (!raw) return null;
+  return storyMapStopById(raw);
+}
+
+/** Hash wins when both are present, so existing /map#id links keep working. */
+export function storyMapStopFromLocation(hash: string, search: string): StoryMapStop | null {
+  return storyMapStopFromHash(hash) ?? storyMapStopFromSearch(search);
+}
+
 export function storyMapUrlWithStopHash(
   pathname: string,
   search: string,

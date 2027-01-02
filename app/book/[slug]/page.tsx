@@ -4,6 +4,7 @@ import Image from "next/image";
 import BookPageNav from "@/components/BookPageNav";
 import SoundButton from "@/components/SoundButton";
 import BookPeek from "@/components/BookPeek";
+import BookMapLink from "@/components/BookMapLink";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import type { Metadata } from "next";
@@ -1161,6 +1162,8 @@ export default function BookPage({ params }: { params: { slug: string } }) {
                 <span className="text-sm font-semibold text-chestnut-soft">A gentle Bible story for ages 3–8</span>
               </div>
             )}
+
+            <BookMapLink slug={book.slug} />
           </div>
         </div>
 

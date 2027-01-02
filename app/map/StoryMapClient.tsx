@@ -27,7 +27,7 @@ import {
   storyMapMajorityRegion,
   storyMapRegion,
   storyMapStopCanCluster,
-  storyMapStopFromHash,
+  storyMapStopFromLocation,
   storyMapStopLatLngs,
   storyMapStopsInBibleOrder,
   storyMapTrueLatLng,
@@ -1886,13 +1886,13 @@ export default function StoryMapClient({ children }: { children: ReactNode }) {
   }, [activeStop]);
 
   useEffect(() => {
-    const hashed = storyMapStopFromHash(window.location.hash);
-    if (hashed) openStop(hashed, null, { track: false });
+    const deepLinked = storyMapStopFromLocation(window.location.hash, window.location.search);
+    if (deepLinked) openStop(deepLinked, null, { track: false });
     else if (startCardSeen()) setActiveSlug(null);
     else openStop(STORY_MAP_START_STOP, null, { track: false });
 
     const onHashChange = () => {
-      const next = storyMapStopFromHash(window.location.hash);
+      const next = storyMapStopFromLocation(window.location.hash, window.location.search);
       if (next) {
         openStop(next, null, { track: false });
         return;

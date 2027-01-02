@@ -12,6 +12,8 @@ export const MAP_PIN_OPEN_EVENT = "pin_open";
 export const MAP_BOOK_CLICK_EVENT = "book_click";
 export const MAP_REAL_PLACE_TOGGLE_EVENT = "real_place_toggle";
 export const MAP_LOOK_AROUND_OPEN_EVENT = "look_around_open";
+export const BOOK_MAP_CLICK_EVENT = "book_map_click";
+export const BOOK_MAP_LINK_ATTR = "data-book-map-click";
 export const HOME_MORE_CLICK_EVENT = "home_more_click";
 export const HOME_MORE_LINK_ATTR = "data-home-more-click";
 export const CHURCHES_MORE_CLICK_EVENT = "churches_more_click";
@@ -25,6 +27,7 @@ const BEACON_CLICK_EVENTS = [
   HOME_MORE_CLICK_EVENT,
   CHURCHES_MORE_CLICK_EVENT,
   MAP_BOOK_CLICK_EVENT,
+  BOOK_MAP_CLICK_EVENT,
 ];
 
 const PRODUCTION_HOSTS = ["www.faithfulheartsbooks.com", "faithfulheartsbooks.com"];
@@ -267,6 +270,35 @@ export function trackMapLookAroundOpen(win: AnalyticsWindow, params: MapLookArou
   });
 }
 
+export type BookMapClick = {
+  book_slug: string;
+  stop_id: string;
+};
+
+type BookMapAnchor = {
+  href: string;
+  getAttribute?: (name: string) => string | null;
+};
+
+/** Book-page map link. Null for every other click, including Amazon and back-home. */
+export function bookMapClickFromAnchor(pathname: string, link: BookMapAnchor): BookMapClick | null {
+  const match = pathname.match(/^\/book\/([^/]+)\/?$/);
+  if (!match) return null;
+  if (typeof link.getAttribute !== "function") return null;
+  if (link.getAttribute(BOOK_MAP_LINK_ATTR) == null) return null;
+  const bookSlug = decodeURIComponent(match[1]);
+  if (!bookSlug) return null;
+  let stopId = link.getAttribute("data-stop-id") ?? "";
+  if (!stopId) {
+    try {
+      stopId = new URL(link.href, "https://www.faithfulheartsbooks.com").searchParams.get("stop") ?? "";
+    } catch {
+      stopId = "";
+    }
+  }
+  return { book_slug: bookSlug, stop_id: stopId };
+}
+
 export function mapBookClickFromAnchor(pathname: string, href: string): { book_slug: string } | null {
   if (pathname !== "/map") return null;
   try {
@@ -447,6 +479,17 @@ export function bootAnalytics(win: AnalyticsWindow, options: { sendPageView: boo
     if (churchesMore) {
       win.gtag("event", CHURCHES_MORE_CLICK_EVENT, {
         book_slug: churchesMore.book_slug,
+        transport_type: "beacon",
+      });
+      flushAnalytics(win);
+      return;
+    }
+
+    const bookMapClick = bookMapClickFromAnchor(win.location.pathname, anchor);
+    if (bookMapClick) {
+      win.gtag("event", BOOK_MAP_CLICK_EVENT, {
+        book_slug: bookMapClick.book_slug,
+        stop_id: bookMapClick.stop_id,
         transport_type: "beacon",
       });
       flushAnalytics(win);
