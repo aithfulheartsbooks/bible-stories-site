@@ -25,6 +25,8 @@ import {
   neighborStop,
   stopIsInsideMapBounds,
   storyMapStopFromHash,
+  storyMapStopFromSearch,
+  storyMapStopFromLocation,
   storyMapStopLatLngs,
   storyMapStopsInBibleOrder,
   storyMapUrlWithStopHash,
@@ -155,14 +157,29 @@ test("each stop has a stable short hash id for /map#id deep links", () => {
   assert.equal(storyMapUrlWithStopHash("/map", "?from=book", STORY_MAP_STOPS["moses-and-the-red-sea"]), "/map?from=book#moses");
   assert.equal(storyMapUrlWithStopHash("/map", "", null), "/map");
 
+  assert.equal(storyMapStopFromSearch("?stop=noah")?.slug, "noah-and-gods-big-promise");
+  assert.equal(storyMapStopFromSearch("stop=jonah")?.id, "jonah");
+  assert.equal(storyMapStopFromSearch("?stop=good-samaritan")?.slug, "the-good-samaritan");
+  assert.equal(storyMapStopFromSearch("?stop=creation")?.startCard, true);
+  assert.equal(storyMapStopFromSearch(""), null);
+  assert.equal(storyMapStopFromSearch("?stop="), null);
+  assert.equal(storyMapStopFromSearch("?stop=unknown"), null);
+  assert.equal(storyMapStopFromSearch("?stop=Noah"), null);
+  assert.equal(storyMapStopFromLocation("#moses", "?stop=noah")?.id, "moses");
+  assert.equal(storyMapStopFromLocation("", "?stop=noah")?.id, "noah");
+  assert.equal(storyMapStopFromLocation("#", "?stop=jonah")?.id, "jonah");
+
   const client = fs.readFileSync(path.join(root, "app/map/StoryMapClient.tsx"), "utf8");
-  assert.match(client, /storyMapStopFromHash\(window\.location\.hash\)/);
+  assert.match(client, /storyMapStopFromLocation\(window\.location\.hash, window\.location\.search\)/);
   assert.match(client, /history\.replaceState/);
   assert.match(client, /storyMapUrlWithStopHash/);
   assert.doesNotMatch(client, /history\.pushState/);
   assert.match(client, /hashchange/);
   assert.match(client, /STORY_MAP_START_STOP/);
   assert.match(client, /Start the journey|startCard/);
+  const page = fs.readFileSync(path.join(root, "app/map/page.tsx"), "utf8");
+  assert.doesNotMatch(page, /searchParams/);
+  assert.match(page, /path: sitePaths\.map/);
 });
 
 test("journey neighbors walk Creation through Armor of God", () => {
@@ -273,6 +290,7 @@ test("sitemap and nav include /map, and the page is indexable", () => {
   assert.doesNotMatch(page, /follow:\s*false/);
   assert.match(page, /pageMetadata\(/);
   const bookPage = fs.readFileSync(path.join(root, "app/book/[slug]/page.tsx"), "utf8");
+  assert.match(bookPage, /<BookMapLink slug=\{book\.slug\} \/>/);
   assert.doesNotMatch(bookPage, /SHOW_BOOK_MAP_LINK|See this story on the Bible Story Map|\/map#/);
   const free = fs.readFileSync(path.join(root, "app/free-resources/page.tsx"), "utf8");
   assert.match(free, /href="\/map"/);

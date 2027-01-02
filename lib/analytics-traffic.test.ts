@@ -14,6 +14,8 @@ import {
   INTERNAL_STORAGE_KEY,
   MAP_BOOK_CLICK_EVENT,
   MAP_LOOK_AROUND_OPEN_EVENT,
+  BOOK_MAP_CLICK_EVENT,
+  BOOK_MAP_LINK_ATTR,
   MAP_PIN_OPEN_EVENT,
   MAP_REAL_PLACE_TOGGLE_EVENT,
   MAP_VIEW_EVENT,
@@ -27,6 +29,7 @@ import {
   isPlayPath,
   isProductionAnalyticsHost,
   resolveAnalyticsHost,
+  bookMapClickFromAnchor,
   mapBookClickFromAnchor,
   songsBookClickFromAnchor,
   syncInternalTraffic,
@@ -158,10 +161,11 @@ test("the page mounts the shared boot on every route, including /play", () => {
   assert.doesNotMatch(source, /showAnalytics|gtag\(|amazon_click|songs_book_click|home_more_click|churches_more_click/);
   assert.match(moduleSource, /transport_type: "beacon"/);
   assert.match(moduleSource, /addEventListener\("click"/);
-  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 5);
+  assert.equal(moduleSource.match(/transport_type: "beacon"/g)?.length, 6);
   assert.match(moduleSource, /HOME_MORE_CLICK_EVENT/);
   assert.match(moduleSource, /CHURCHES_MORE_CLICK_EVENT/);
   assert.match(moduleSource, /MAP_BOOK_CLICK_EVENT/);
+  assert.match(moduleSource, /BOOK_MAP_CLICK_EVENT/);
   assert.match(moduleSource, /BEACON_CLICK_EVENTS/);
   assert.match(moduleSource, /function sendAnalyticsEvent\(/);
   assert.match(moduleSource, /function sendGtagEvent\(/);
@@ -748,6 +752,79 @@ test("map events send typed params and book clicks flush before navigation", () 
   });
   assert.equal(mapBookClickFromAnchor("/songs", "/book/moses-and-the-red-sea"), null);
   assert.equal(mapBookClickFromAnchor("/map", "/free-resources"), null);
+});
+
+test("book map clicks send book_slug and stop_id without cancelling navigation", () => {
+  const page = fakeWindow({
+    hostname: "www.faithfulheartsbooks.com",
+    pathname: "/book/noah-and-gods-big-promise",
+  });
+  assert.equal(bootAnalytics(page.win, { sendPageView: true }), true);
+  const flushed: string[] = [];
+  page.win.PageTransitionEvent = class {
+    type: string;
+    constructor(type: string) {
+      this.type = type;
+    }
+  } as unknown as typeof PageTransitionEvent;
+  page.win.dispatchEvent = ((event: Event) => {
+    flushed.push(event.type);
+    return true;
+  }) as AnalyticsWindow["dispatchEvent"];
+
+  let prevented = false;
+  page.listeners[0]({
+    preventDefault() {
+      prevented = true;
+    },
+    target: {
+      closest(selector: string) {
+        if (selector === AMAZON_LINK_SELECTOR) return null;
+        if (selector === "a") {
+          return {
+            href: "https://www.faithfulheartsbooks.com/map?stop=noah",
+            getAttribute(name: string) {
+              if (name === BOOK_MAP_LINK_ATTR) return "";
+              if (name === "data-stop-id") return "noah";
+              return null;
+            },
+          };
+        }
+        return null;
+      },
+    },
+  });
+  assert.equal(prevented, false);
+  const click = Array.from(page.win.dataLayer!.at(-1) as ArrayLike<unknown>);
+  assert.equal(click[1], BOOK_MAP_CLICK_EVENT);
+  assert.deepEqual(click[2], {
+    book_slug: "noah-and-gods-big-promise",
+    stop_id: "noah",
+    transport_type: "beacon",
+  });
+  assert.deepEqual(flushed, ["pagehide"]);
+
+  assert.deepEqual(
+    bookMapClickFromAnchor("/book/jonah-and-the-big-fish", {
+      href: "/map?stop=jonah",
+      getAttribute: (name) => (name === BOOK_MAP_LINK_ATTR ? "" : name === "data-stop-id" ? "jonah" : null),
+    }),
+    { book_slug: "jonah-and-the-big-fish", stop_id: "jonah" },
+  );
+  assert.equal(
+    bookMapClickFromAnchor("/map", {
+      href: "/map?stop=noah",
+      getAttribute: (name) => (name === BOOK_MAP_LINK_ATTR ? "" : null),
+    }),
+    null,
+  );
+  assert.equal(
+    bookMapClickFromAnchor("/book/noah-and-gods-big-promise", {
+      href: "/",
+      getAttribute: () => null,
+    }),
+    null,
+  );
 });
 
 function churchesMoreAnchor(link: { href: string; slug: string }) {
